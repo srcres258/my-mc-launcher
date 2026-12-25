@@ -3,9 +3,11 @@
 ## Project and current stage
 
 `my-mc-launcher` is a small Linux/NixOS-first Python CLI that orchestrates
-PortableMC; it is not a Minecraft launcher core.  The repository is currently
-in **Phase 0 (investigation/design)**.  Do not implement launcher features until
-the documented design is approved.
+PortableMC; it is not a Minecraft launcher core.  The repository is in
+**Phase 1 (walking-skeleton MVP)**: the CLI, XDG/config layer, PortableMC v5
+adapter, Nix packaging, and automated tests are implemented.  User-assisted
+real login and graphical launch acceptance remain pending; do not start Phase 2
+without review and approval.
 
 ## Stack
 

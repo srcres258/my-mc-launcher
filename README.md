@@ -1,0 +1,63 @@
+# my-mc-launcher
+
+Lightweight CLI-first Minecraft Java Edition launcher orchestration for Linux
+and NixOS, using PortableMC as the external authentication, installation, and
+JVM launch backend.
+
+## Usage
+
+Build and run with Nix:
+
+```bash
+nix build
+nix run . -- --help
+nix run . -- account login
+nix run . -- account list
+nix run . -- run 1.21.1 --account PLAYER_OR_UUID
+```
+
+Other launch options include `--jvm PATH`, `--jvm-policy POLICY`, repeated
+`--jvm-arg=ARG`, and `--dry`. Run `--help` on the command or `run` subcommand
+for the complete list.
+
+The frontend accepts global `--main-dir PATH` (launcher data root override)
+and `--config PATH` (global TOML configuration file override). Both are also
+accepted after a leaf subcommand.
+
+## Configuration
+
+The default configuration file is
+`$XDG_CONFIG_HOME/my-mc-launcher/config.toml` (normally
+`~/.config/my-mc-launcher/config.toml`). A missing default file is valid; an
+explicitly selected file must exist. See
+[`examples/config.toml`](examples/config.toml) for a documented template.
+
+Example:
+
+```toml
+main_dir = "/path/to/launcher-data"
+jvm = "/path/to/bin/java"
+jvm_args = ["-Xmx2G", "-XX:+UseG1GC"]
+account = "PlayerName"
+```
+
+`jvm` and `jvm_policy` are mutually exclusive. Use `jvm_policy` with one of
+`system`, `mojang`, `system-then-mojang`, or `mojang-then-system` instead of
+`jvm`. CLI options override configured scalar settings; CLI `--jvm-arg` values
+are appended after configured `jvm_args`.
+
+Runtime data defaults to `$XDG_DATA_HOME/my-mc-launcher`; the bootstrap
+instance game directory is `instances/default/game/`. PortableMC's shared
+resources live in `portablemc/`. Natives and other rebuildable cache data live
+under `$XDG_CACHE_HOME/my-mc-launcher`, while credentials and logs live under
+`$XDG_STATE_HOME/my-mc-launcher`. Mutable data is never written to `/nix/store`.
+
+## Development
+
+```bash
+nix develop -c python -m pytest
+nix flake check
+```
+
+Real Microsoft login and graphical Minecraft launch require user interaction and
+are not verified by the automated test suite.

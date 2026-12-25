@@ -1,0 +1,55 @@
+"""Small, immutable data structures shared by the launcher layers."""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Account:
+    """Non-secret account identity exposed by PortableMC."""
+
+    username: str
+    uuid: str
+
+
+@dataclass(frozen=True)
+class LauncherConfig:
+    """Non-secret settings loaded from the global TOML configuration."""
+
+    main_dir: Path | None = None
+    jvm: Path | None = None
+    jvm_policy: str | None = None
+    jvm_args: tuple[str, ...] = ()
+    account: str | None = None
+
+
+@dataclass(frozen=True)
+class RuntimePaths:
+    """Runtime locations resolved for one launcher invocation."""
+
+    config_file: Path
+    data_root: Path
+    portablemc_main_dir: Path
+    instance_dir: Path
+    game_dir: Path
+    cache_dir: Path
+    natives_dir: Path
+    state_dir: Path
+    auth_file: Path
+    log_dir: Path
+
+    @property
+    def log_file(self) -> Path:
+        return self.log_dir / "my-mc-launcher.log"
+
+
+@dataclass(frozen=True)
+class LaunchSpec:
+    """Policy needed to install and launch the bootstrap instance."""
+
+    version: str
+    account: str | None = None
+    jvm: Path | None = None
+    jvm_policy: str | None = None
+    jvm_args: tuple[str, ...] = ()
+    dry_run: bool = False

@@ -1,0 +1,23 @@
+# Example my-mc-launcher configuration.
+#
+# Copy this file to:
+#   $XDG_CONFIG_HOME/my-mc-launcher/config.toml
+# or select it explicitly with:
+#   my-mc-launcher --config /path/to/config.toml ...
+#
+# Keep this file non-secret. Authentication credentials are stored separately
+# by PortableMC under $XDG_STATE_HOME/my-mc-launcher/auth/.
+
+# Frontend data root. A CLI --main-dir value overrides this for one invocation.
+main_dir = "/path/to/my-mc-launcher-data"
+
+# Cached PortableMC account username or UUID used by `run`.
+account = "YOUR_USERNAME_OR_UUID"
+
+# Configure a Java runtime using either a policy or an explicit executable.
+# `jvm` and `jvm_policy` are mutually exclusive.
+jvm_policy = "system-then-mojang"
+# jvm = "/path/to/bin/java"
+
+# Additional JVM arguments. CLI --jvm-arg values are appended after these.
+jvm_args = ["-Xmx2G", "-XX:+UseG1GC"]

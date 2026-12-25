@@ -1,0 +1,163 @@
+from pathlib import Path
+
+import pytest
+
+import my_mc_launcher.cli as cli
+from my_mc_launcher.models import Account, LaunchSpec
+
+
+@pytest.fixture
+def isolated_env(tmp_path, monkeypatch):
+    env = {
+        "HOME": str(tmp_path / "home"),
+        "XDG_CONFIG_HOME": str(tmp_path / "config"),
+        "XDG_DATA_HOME": str(tmp_path / "data"),
+        "XDG_CACHE_HOME": str(tmp_path / "cache"),
+        "XDG_STATE_HOME": str(tmp_path / "state"),
+    }
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    return tmp_path
+
+
+@pytest.fixture
+def stub_adapter(monkeypatch):
+    class StubAdapter:
+        def __init__(self):
+            self.calls = []
+            self.login_result = 0
+            self.accounts = []
+            self.launch_result = 0
+            self.auth_file_to_create = None
+
+        def account_login(self, paths):
+            self.calls.append(("account_login", paths))
+            if self.auth_file_to_create is not None:
+                self.auth_file_to_create.write_text("{}", encoding="utf-8")
+                self.auth_file_to_create.chmod(0o644)
+            return self.login_result
+
+        def account_list(self, paths):
+            self.calls.append(("account_list", paths))
+            return self.accounts
+
+        def launch(self, paths, spec):
+            self.calls.append(("launch", paths, spec))
+            return self.launch_result
+
+    instance = StubAdapter()
+    monkeypatch.setattr(cli, "PortableMCAdapter", lambda: instance)
+    return instance
+
+
+def test_help_and_version_do_not_require_backend(
+    isolated_env, stub_adapter, capsys
+):
+    with pytest.raises(SystemExit) as exc_info:
+        cli.main(["--help"])
+    assert exc_info.value.code == 0
+    assert "account" in capsys.readouterr().out
+
+    with pytest.raises(SystemExit) as exc_info:
+        cli.main(["--version"])
+    assert exc_info.value.code == 0
+    assert "my-mc-launcher 0.1.0" in capsys.readouterr().out
+    assert stub_adapter.calls == []
+
+
+def test_account_list_prints_non_secret_identity_and_writes_log(
+    isolated_env, stub_adapter, capsys
+):
+    stub_adapter.accounts = [Account("Player", "uuid-1")]
+    assert cli.main(["account", "list"]) == 0
+    assert capsys.readouterr().out == "Player\tuuid-1\n"
+    assert stub_adapter.calls[0][0] == "account_list"
+    paths = stub_adapter.calls[0][1]
+    assert paths.game_dir == (
+        isolated_env / "data/my-mc-launcher/instances/default/game"
+    )
+    assert paths.log_file.exists()
+    assert "starting command=account list" in paths.log_file.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_account_list_empty_message(isolated_env, stub_adapter, capsys):
+    assert cli.main(["account", "list"]) == 0
+    assert capsys.readouterr().out == "No authenticated accounts.\n"
+
+
+def test_account_login_returns_backend_status_and_tightens_permissions(
+    isolated_env, stub_adapter, capsys
+):
+    stub_adapter.login_result = 4
+    assert cli.main(["account", "login"]) == 4
+    assert capsys.readouterr().err == ""
+
+    stub_adapter.login_result = 0
+    paths = stub_adapter.calls[0][1]
+    stub_adapter.auth_file_to_create = paths.auth_file
+    assert cli.main(["account", "login"]) == 0
+    assert paths.auth_file.stat().st_mode & 0o777 == 0o600
+
+
+def test_run_resolves_config_and_cli_overrides(isolated_env, stub_adapter):
+    config_file = isolated_env / "config/custom.toml"
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(
+        'account = "ConfigAccount"\n'
+        'jvm = "/configured/java"\n'
+        'jvm_args = ["-Xmx2G"]\n',
+        encoding="utf-8",
+    )
+    assert (
+        cli.main(
+            [
+                "--config",
+                str(config_file),
+                "run",
+                "1.21.1",
+                "--dry",
+                "--jvm-arg=-Xss1M",
+            ]
+        )
+        == 0
+    )
+    call = stub_adapter.calls[0]
+    assert call[0] == "launch"
+    paths, spec = call[1], call[2]
+    assert isinstance(spec, LaunchSpec)
+    assert spec.version == "1.21.1"
+    assert spec.account == "ConfigAccount"
+    assert spec.jvm == Path("/configured/java")
+    assert spec.jvm_policy is None
+    assert spec.jvm_args == ("-Xmx2G", "-Xss1M")
+    assert spec.dry_run is True
+    assert paths.config_file == config_file
+
+    log_text = paths.log_file.read_text(encoding="utf-8")
+    assert "ConfigAccount" not in log_text
+    assert "-Xmx2G" not in log_text
+
+
+def test_global_option_is_also_accepted_after_leaf_command(
+    isolated_env, stub_adapter
+):
+    custom_data = isolated_env / "other-data"
+    assert cli.main(["account", "list", "--main-dir", str(custom_data)]) == 0
+    paths = stub_adapter.calls[0][1]
+    assert paths.data_root == custom_data
+    assert paths.portablemc_main_dir == custom_data / "portablemc"
+
+
+def test_missing_explicit_config_fails_before_backend(
+    isolated_env, stub_adapter, capsys
+):
+    assert (
+        cli.main(
+            ["--config", str(isolated_env / "missing.toml"), "account", "list"]
+        )
+        == 2
+    )
+    assert "does not exist" in capsys.readouterr().err
+    assert stub_adapter.calls == []
