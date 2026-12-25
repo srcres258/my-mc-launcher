@@ -1,0 +1,205 @@
+# my-mc-launcher requirements
+
+## 1. Background and goal
+
+`my-mc-launcher` is a lightweight, CLI-first launcher orchestrator for
+Minecraft: Java Edition, aimed primarily at Linux and NixOS.  It provides the
+user-facing policy (commands, configuration, XDG paths, and diagnostics) and
+delegates Minecraft installation, Microsoft authentication, mod-loader support,
+and JVM invocation to the external PortableMC backend.
+
+The Phase 1 MVP is a walking skeleton: a Nix-built CLI must be able to invoke
+its bundled PortableMC backend to authenticate a real user and install and
+launch a specified vanilla version.  It is explicitly **not** a replacement
+for PortableMC.
+
+## 2. Functional requirements
+
+### 2.1 MVP commands
+
+The exact option spelling may change during implementation, but the MVP shall
+provide these user-facing operations:
+
+| Operation | Minimum behaviour |
+| --- | --- |
+| `my-mc-launcher --help` | Show CLI help without requiring network access. |
+| `my-mc-launcher --version` | Print the frontend version. |
+| `my-mc-launcher account login` | Delegate an interactive Microsoft login to PortableMC. |
+| `my-mc-launcher account list` | Show cached PortableMC accounts (username and UUID). |
+| `my-mc-launcher run VERSION` | Install if necessary and launch a vanilla Minecraft version. |
+
+`run` shall additionally support: an optional authenticated account selector,
+a Java executable override, a JVM-selection policy, repeated JVM arguments,
+and an install-only/dry-run option.  If no account is selected, the frontend
+shall not silently enable PortableMC authentication; this leaves offline/demo
+behaviour under PortableMC's normal semantics.
+
+### 2.2 Backend delegation
+
+The frontend shall invoke PortableMC with `subprocess` argument arrays, never
+through a shell.  It shall map its policy to PortableMC v5 options including:
+
+- `auth login` and `auth list` for account operations;
+- `start VERSION` for install/launch;
+- `--main-dir`, `--mc-dir`, `--bin-dir`, and `--msa-db-file` for paths;
+- `--auth` plus `--username` or `--uuid` only for a selected account;
+- `--jvm`, `--jvm-policy`, and `--jvm-arg` for Java configuration.
+
+The frontend owns neither OAuth nor Minecraft authentication protocol logic.
+It also does not inspect, transform, or persist PortableMC credential contents.
+
+### 2.3 Configuration, paths, and future instances
+
+The application shall derive defaults from the XDG Base Directory variables,
+create required directories with user-only permissions where practical, and
+allow documented explicit configuration overrides.  Game downloads, game data,
+credentials, native extractions, configuration, and logs shall be separated as
+described in [architecture.md](architecture.md).
+
+The frontend's `--main-dir PATH` shall override the launcher **data** root for
+the current invocation.  It defaults to
+`$XDG_DATA_HOME/my-mc-launcher` (or `~/.local/share/my-mc-launcher` when XDG is
+unset).  Under this root, the MVP bootstrap instance is stored at
+`instances/default/`; its game directory is `instances/default/game/`.
+`--main-dir` maps PortableMC's own `--main-dir` to `PATH/portablemc`, but it
+must not relocate credentials into the data directory.
+
+The global TOML configuration file defaults to
+`$XDG_CONFIG_HOME/my-mc-launcher/config.toml` (or
+`~/.config/my-mc-launcher/config.toml`).  `--config PATH` selects a different
+configuration file for the current invocation.  A missing default file means
+built-in defaults; an explicitly selected missing or invalid file is a clear,
+non-zero configuration error.  Configuration precedence is defined in the
+architecture document.
+
+The MVP has one bootstrap instance with the reserved ID `default`; it does not
+yet provide instance lifecycle commands.  The future instance manager shall
+assign every managed instance a unique ID, generated automatically or supplied
+by the user subject to validation.  It shall use that ID for configuration and
+launch operations, rather than treating a Minecraft version as an instance
+identity.
+
+No mutable runtime data may be written to `/nix/store`.
+
+### 2.4 Output, logging, and exit status
+
+- The CLI shall return zero on success and non-zero for invalid input,
+  configuration errors, missing backend, or backend failure.
+- `account list` shall use PortableMC's documented machine output and parse only
+  its tab-separated protocol; it shall not scrape human-oriented tables.
+- Interactive authentication and launch progress shall remain visible to the
+  user.  Authentication must retain a usable terminal and PortableMC's normal
+  browser-opening behaviour.
+- Application logs shall contain operation metadata and diagnostics, but no
+  authorization URLs, tokens, credential databases, Java command lines that
+  could contain secrets, or raw unredacted backend output.
+
+## 3. Non-functional requirements
+
+- **Linux/NixOS first:** build and run reproducibly from a flake on supported
+  Linux systems; Nix supplies the PortableMC binary, Java candidates, and
+  native runtime libraries.
+- **Small and maintainable:** Python standard library should be preferred for
+  the MVP unless a dependency materially reduces risk.  Modules must have
+  narrow responsibilities and be unit-testable without Minecraft, Nix, or a
+  real account.
+- **Stable integration boundary:** pin Nixpkgs in `flake.lock`; centralize all
+  PortableMC command construction and machine-output parsing in one adapter.
+- **Privacy and security:** credential files remain outside the repository and
+  Nix store.  Test fixtures must contain synthetic data only.  Logs and error
+  reporting must redact sensitive values.
+- **User control:** downloads, login, and game start occur only in response to
+  an explicit command.  The frontend must not modify a user's existing
+  `~/.minecraft` unless that location is explicitly configured.
+- **Instance identity:** a Minecraft version identifies an artifact to install,
+  not a durable launcher instance.  Future per-instance settings and launch
+  commands must be addressed by a stable, unique instance ID.
+
+## 4. MVP scope
+
+Included in the first implementation phase:
+
+1. A Python `src/` project, CLI entry point, tests, and basic logging.
+2. XDG path resolution, `--main-dir`/`--config` overrides, and a small TOML
+   configuration model for data paths and Java settings.
+3. A PortableMC v5 subprocess adapter.
+4. Account login and account listing delegated to PortableMC.
+5. Vanilla version install and launch, including selected-account launch.
+6. Java executable/JVM policy and additive JVM-argument configuration.
+7. A Nix flake exposing `packages.default`, `apps.default`, and `devShells.default`.
+8. Automated unit tests plus documented, user-assisted real-environment checks.
+
+## 5. Out of scope
+
+The MVP will not implement instance lifecycle commands beyond its fixed
+`default` bootstrap instance, modpack import or updates, Modrinth/CurseForge
+integration, mod dependency resolution,
+content-addressed storage, lockfiles/rollback, a TUI/GUI, custom Microsoft
+OAuth, or custom Minecraft authentication.
+
+Although PortableMC itself supports several mod loaders, the frontend MVP only
+exposes vanilla launch.  Loader syntax is an intentional later extension, not
+an implicit MVP promise.
+
+## 6. Acceptance criteria
+
+The future implementation is acceptable only when all of the following are
+met:
+
+1. `nix build` succeeds and `nix run . -- --help` works.
+2. The installed CLI finds PortableMC through its Nix-provided wrapper; users do
+   not need to add PortableMC to `PATH` themselves.
+3. Unit tests cover XDG paths, configuration precedence, PortableMC argv
+   construction, machine-output parsing, failure mapping, and redaction.
+4. A user can complete a real Microsoft login through PortableMC, list the
+   resulting account, and start a chosen vanilla version with it.
+5. The game reaches its main menu and can create or enter a world in a
+   user-assisted graphical test.
+6. A subsequent authenticated launch reuses PortableMC's still-valid cached
+   session.
+7. Downloads, game data, cache, state, and credentials are outside `/nix/store`.
+8. No test, log, or versioned file includes real credentials.
+
+Items 4--6 require user participation and are not considered passed until
+actually observed.  They cannot be satisfied by mocks alone.
+
+## 7. External dependencies and constraints
+
+### Confirmed investigation facts (2026-12-25)
+
+- The locally installed Nix package is **PortableMC 5.0.3**.  Its actual CLI
+  exposes `start`, `search`, and `auth`; account subcommands are `login`,
+  `list`, `refresh`, and `forget`.  There is no top-level `login` command.
+- `portablemc auth list --output machine` emits a tab-separated protocol.  An
+  empty temporary database produced `row\tusername\tuuid` followed by `sep` and
+  exit status 0.  PortableMC documents `error_`-prefixed records on machine-mode
+  failures.
+- `auth login` opens the system browser in human output mode unless
+  `--no-browser` is supplied.  Its session cache defaults to
+  `<main-dir>/portablemc_msa.json`, but `--msa-db-file` relocates it.
+- PortableMC defaults its JVM policy to `system-then-mojang`; it accepts an
+  explicit `--jvm` or a mutually exclusive `--jvm-policy`.
+- The locally evaluated Nixpkgs 26.11 package is 5.0.3.  Its wrapper supplies
+  JDK 8/17/21/25 and Linux graphics/audio/input libraries via `PATH` and
+  `LD_LIBRARY_PATH`.  Upstream's latest GitHub release observed on this date is
+  v5.0.6, so Nixpkgs currently lags the observed upstream release.
+
+### Sources
+
+- Local PortableMC 5.0.3: `portablemc --help`, `portablemc auth --help`, and
+  subcommand help, executed 2026-12-25.
+- Nixpkgs 26.11: `pkgs/by-name/po/portablemc/package.nix` (locally evaluated),
+  especially its version, wrapper, JDK, and runtime-library definitions.
+- Upstream releases: <https://github.com/theorzr/portablemc/releases>.
+- PortableMC source and usage documentation:
+  <https://github.com/theorzr/portablemc>.
+
+### Constraints and assumptions
+
+PortableMC, Microsoft, Mojang, network endpoints, a working display/audio/GPU
+stack, and a Java runtime compatible with the selected Minecraft version are
+external dependencies.  The Nix wrapper establishes a plausible NixOS runtime
+closure, but a real graphical launch on the target machine remains to be
+validated.  The availability and behaviour of PortableMC's built-in Azure app
+registration is controlled upstream and by Microsoft; the frontend must not
+claim to guarantee it.

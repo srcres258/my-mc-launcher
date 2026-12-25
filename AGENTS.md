@@ -1,0 +1,60 @@
+# my-mc-launcher agent guide
+
+## Project and current stage
+
+`my-mc-launcher` is a small Linux/NixOS-first Python CLI that orchestrates
+PortableMC; it is not a Minecraft launcher core.  The repository is currently
+in **Phase 0 (investigation/design)**.  Do not implement launcher features until
+the documented design is approved.
+
+## Stack
+
+- Python CLI, standard library first
+- PortableMC v5 invoked through `subprocess` argv arrays
+- Nix flakes/Nixpkgs for package, app, and development shell
+- pytest for focused unit tests (when implementation begins)
+
+## Engineering rules
+
+- Prefer the smallest correct change: KISS, YAGNI, testability, and separation
+  of policy (frontend) from mechanism (PortableMC).
+- Keep every PortableMC command and machine-output parser in the backend
+  adapter.  Do not spread PortableMC flags across CLI commands.
+- Do not reimplement Microsoft OAuth, Minecraft authentication, installation,
+  loader installation, or JVM launching.
+- Use XDG paths and pass PortableMC paths explicitly.  Mutable downloads,
+  saves, caches, logs, and credentials must stay out of `/nix/store`.
+  `--main-dir` is the frontend data-root override, not a credential-home
+  override; `--config` selects the global non-secret TOML configuration.
+- Never commit, print, parse, fixture, or log real authentication credentials,
+  authorization URLs, or PortableMC credential JSON.
+- Use subprocess argument sequences with no shell.  Preserve interactive
+  PortableMC login behaviour rather than attempting to scrape it.
+- Pin Nixpkgs and make the packaged CLI provide PortableMC; do not require a
+  user's ambient `PATH` configuration.
+
+## Document index
+
+- [Requirements](docs/requirements.md): scope, acceptance criteria, verified
+  PortableMC/Nix findings, and external constraints.
+- [Architecture](docs/architecture.md): module boundaries, path layout,
+  PortableMC v5 integration, error handling, packaging, and risks.
+- [Roadmap](docs/roadmap.md): phase gates, MVP task order, and validation plan.
+
+## Verification requirements
+
+For implementation changes, run the narrowest relevant unit tests plus
+formatting/linting, `nix flake check`, `nix build`, and `nix run . -- --help`
+when those facilities exist.  Real Microsoft login and graphical Minecraft
+launch require user participation; report them as unverified unless actually
+observed.
+
+## Future architecture constraints
+
+The MVP bootstrap instance has the reserved ID `default` at
+`instances/default/`.  A future instance manager must reuse the existing
+PortableMC adapter and resolve each stable instance ID to its own game directory;
+it must not duplicate launch logic or use a Minecraft version as instance
+identity.  Keep `LaunchSpec` and path data small and concrete.  Do not add a
+plugin/backend framework, modpack system, or UI before a reviewed requirement
+needs one.
