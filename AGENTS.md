@@ -50,6 +50,8 @@ imports, progress output, and user-assisted Fabric launch acceptance.
 - [Architecture](docs/architecture.md): module boundaries, path layout,
   PortableMC v5 integration, error handling, packaging, and risks.
 - [Roadmap](docs/roadmap.md): phase gates, MVP task order, and validation plan.
+- [Loader Expansion](docs/loader-expansion.md): planned Forge/NeoForge design,
+  modpack-only creation boundary, and future manual-creation seam.
 
 ## Verification requirements
 

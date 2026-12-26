@@ -1,0 +1,137 @@
+# Loader Expansion — Forge and NeoForge design
+
+Status: design draft for review; no code implementation yet.
+
+## Goal and scope
+
+Extend the existing Fabric-only loader support to Forge and NeoForge while
+keeping the current Modrinth `.mrpack` workflow and PortableMC boundary. The
+work remains a small, explicit loader expansion, not a generic plugin system.
+
+In scope:
+
+- support `fabric`, `forge`, and `neoforge` loader IDs;
+- map typed loader metadata to PortableMC v5 selectors in the adapter;
+- accept Forge and NeoForge dependencies in `.mrpack` manifests;
+- retain exact-version modpack installation and the existing staging, lock,
+  hash, path-safety, no-overwrite, and progress behavior;
+- verify Forge and NeoForge separately with user-assisted dry-run and graphical
+  launch acceptance.
+
+Out of scope for this expansion:
+
+- CurseForge archives;
+- manual loader CLI flags in the current increment;
+- provider APIs, dependency resolution, updates/rollback, or content-addressed
+  storage;
+- loaders other than Fabric, Forge, and NeoForge;
+- reimplementing loader installation or JVM launching.
+
+## Current creation path and future manual seam
+
+For now, **modpack installation is the only way to create a modded instance**.
+`modpack install PATH --instance ID` remains the user-facing entry point and
+will create Forge/NeoForge instances only when that loader is present in the
+manifest. `instance configure` will continue to preserve existing loader
+metadata; no `instance create --loader` or `instance configure --loader` flags
+are added in this increment.
+
+The design deliberately keeps loader metadata independent of modpack provenance:
+
+- `InstanceConfig` already has an optional typed `[loader]` field;
+- `game/` remains the ordinary per-instance game directory;
+- a future manual-creation path can write the same loader metadata, start with
+  an empty/minimal `game/` (or the base platform layout), and let the user add
+  mods manually;
+- launch/install behavior will then resolve the same loader metadata through
+  the same PortableMC adapter.
+
+This is an interface seam, not a commitment to a specific future CLI spelling.
+The future manual path must not require a second launch implementation or a
+plugin/backend framework.
+
+## Loader metadata and version policy
+
+Compact schema v2 remains sufficient; no new fields or schema bump are required
+for this expansion:
+
+```toml
+schema_version = 2
+minecraft_version = "1.21.4"
+
+[loader]
+id = "forge"
+version = "1.21.4-54.0.12"
+```
+
+`version` is interpreted per loader:
+
+| Loader | Accepted metadata values | PortableMC selector |
+| --- | --- | --- |
+| `fabric` | exact loader version | `fabric:<game-version>:<loader-version>` |
+| `forge` | exact value accepted by PortableMC or `stable`/`unstable` | exact: `forge::<full-loader-version>`; selector: `forge:<game-version>:<selector>` |
+| `neoforge` | exact value accepted by PortableMC or `stable`/`unstable` | exact: `neoforge::<full-loader-version>`; selector: `neoforge:<game-version>:<selector>` |
+
+Forge and NeoForge accept exact versions plus PortableMC's `stable`/`unstable`
+selectors. Modpack import always writes an exact dependency version; it never
+imports a `stable`/`unstable` shortcut. Fabric remains exact-only to preserve
+the existing Phase 3 contract.
+
+All selector construction remains inside `portablemc.py`; CLI, instance
+metadata, and `.mrpack` code never concatenate backend selector strings. The
+exact Forge/NeoForge string shape must be confirmed against pinned PortableMC
+5.0.3 and real manifests before release; the adapter must reject malformed or
+unsupported values rather than guessing.
+
+## Modpack manifest handling
+
+The `.mrpack` reader will accept exactly one supported loader dependency from
+`dependencies`:
+
+- `fabric-loader` for Fabric;
+- `forge` for Forge;
+- `neoforge` for NeoForge.
+
+Missing, multiple, conflicting, or unsupported loader declarations are
+configuration errors. Imported Forge/NeoForge dependency values must be exact
+versions, not `stable`/`unstable`. The parser will be covered with synthetic
+fixtures for each loader, conflicting combinations, missing dependencies, and
+invalid version values; real sample manifests should be checked before
+implementation is considered complete.
+
+File selection, overrides order (`overrides/` then `client-overrides/`), archive
+path safety, HTTPS/hash checks, progress output, staging cleanup, and refusal to
+overwrite an existing instance remain unchanged.
+
+## Progress and diagnostics
+
+Launch and installation progress messages become loader-aware without changing
+the existing format:
+
+- `Ensuring Minecraft <version> with <loader> <version> is installed ...`;
+- Forge/NeoForge selector details remain visible through PortableMC `-vv`;
+- no download URLs or credentials are printed or written to logs.
+
+## Implementation sequence
+
+1. Generalize loader metadata validation and model documentation for the three
+   explicit IDs; keep schema v2 and preserve existing Fabric behavior.
+2. Add adapter selector mapping and unit tests for exact and `stable`/`unstable`
+   Forge/NeoForge values, including malformed inputs.
+3. Extend `.mrpack` dependency parsing and synthetic manifest fixtures for all
+   three loaders and conflict cases.
+4. Generalize staged import metadata writing and progress labels; keep the
+   no-overwrite and safety guarantees.
+5. Run pytest, `nix build`, `nix flake check`, and CLI help checks.
+6. Perform separate user-assisted Forge and NeoForge dry-run, graphical launch,
+   and world-entry acceptance; update roadmap status only after both are
+   observed.
+
+## Open verification items
+
+- Confirm the exact Forge/NeoForge dependency key and version string format used
+  by Modrinth `.mrpack` archives in practice.
+- Confirm the exact full-version selector expectations of PortableMC 5.0.3 for
+  Forge and NeoForge, including whether any version normalization is required.
+- Confirm Java/runtime requirements for the selected Forge and NeoForge versions;
+  PortableMC remains responsible for discovery and installer processors.
