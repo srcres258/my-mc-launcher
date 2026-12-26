@@ -2,12 +2,14 @@
 
 from collections.abc import Mapping
 from pathlib import Path
+import re
 
-from .errors import LocalEnvironmentError
-from .models import InstanceInfo, LauncherConfig, RuntimePaths
+from .errors import ConfigurationError, LocalEnvironmentError
+from .models import InstanceInfo, InstancePaths, LauncherConfig, RuntimePaths
 
 APP_DIR = "my-mc-launcher"
 DEFAULT_INSTANCE_ID = "default"
+INSTANCE_ID_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 
 
 def _home_dir(env: Mapping[str, str]) -> Path:
@@ -53,14 +55,13 @@ def resolve_runtime_paths(
 
     cache_root = _xdg_dir(env, "XDG_CACHE_HOME", ".cache") / APP_DIR
     state_root = _xdg_dir(env, "XDG_STATE_HOME", ".local/state") / APP_DIR
-    instance_dir = data_root / "instances" / "default"
+    instances_root = data_root / "instances"
 
     return RuntimePaths(
         config_file=config_file,
         data_root=data_root,
         portablemc_main_dir=data_root / "portablemc",
-        instance_dir=instance_dir,
-        game_dir=instance_dir / "game",
+        instances_root=instances_root,
         cache_dir=cache_root,
         natives_dir=cache_root / "natives",
         state_dir=state_root,
@@ -81,7 +82,44 @@ def _ensure_dir(path: Path, *, mode: int | None = None) -> None:
         ) from exc
 
 
-def prepare_runtime_paths(paths: RuntimePaths, *, for_launch: bool = False) -> None:
+def validate_instance_id(instance_id: str) -> str:
+    """Validate and normalize a stable, directory-safe instance ID."""
+
+    normalized = instance_id
+    if not INSTANCE_ID_RE.fullmatch(normalized):
+        raise ConfigurationError(
+            "instance ID must contain only lowercase letters, digits, and underscores "
+            "(maximum 64 characters)"
+        )
+    return normalized
+
+
+def instance_paths(paths: RuntimePaths, instance_id: str) -> InstancePaths:
+    """Resolve paths for an instance without permitting path traversal."""
+
+    normalized = validate_instance_id(instance_id)
+    root = paths.instances_root
+    target = root / normalized
+    try:
+        target.resolve(strict=False).relative_to(root.resolve(strict=False))
+    except ValueError as exc:
+        raise ConfigurationError(f"instance path escapes the instances root: {normalized}") from exc
+    if target.is_symlink():
+        raise LocalEnvironmentError(f"instance path is a symbolic link: {target}")
+    return InstancePaths(
+        instance_id=normalized,
+        instance_dir=target,
+        metadata_file=target / "instance.toml",
+        game_dir=target / "game",
+    )
+
+
+def prepare_runtime_paths(
+    paths: RuntimePaths,
+    *,
+    for_launch: bool = False,
+    instance: InstancePaths | None = None,
+) -> None:
     """Create required directories and keep credential directories private."""
 
     _ensure_dir(paths.data_root)
@@ -97,15 +135,16 @@ def prepare_runtime_paths(paths: RuntimePaths, *, for_launch: bool = False) -> N
     _ensure_dir(paths.log_dir, mode=0o700)
 
     if for_launch:
-        _ensure_dir(paths.instance_dir)
-        _ensure_dir(paths.game_dir)
+        selected = instance or instance_paths(paths, DEFAULT_INSTANCE_ID)
+        _ensure_dir(selected.instance_dir)
+        _ensure_dir(selected.game_dir)
         _ensure_dir(paths.natives_dir)
 
 
 def list_instances(paths: RuntimePaths) -> list[InstanceInfo]:
     """Discover instance directories and include the reserved MVP instance."""
 
-    instances_root = paths.data_root / "instances"
+    instances_root = paths.instances_root
     discovered: dict[str, InstanceInfo] = {}
     if instances_root.is_dir():
         try:

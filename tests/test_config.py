@@ -8,7 +8,7 @@ from my_mc_launcher.config import (
     resolve_launch_spec,
 )
 from my_mc_launcher.errors import ConfigurationError
-from my_mc_launcher.models import LauncherConfig
+from my_mc_launcher.models import InstanceConfig, LauncherConfig
 
 
 def test_missing_default_config_returns_builtin_defaults(tmp_path):
@@ -108,6 +108,34 @@ def test_cli_jvm_clears_configured_policy_and_account_override():
     assert spec.jvm == Path("/cli/java")
     assert spec.jvm_policy is None
     assert spec.jvm_args == ()
+
+
+def test_instance_config_overrides_global_and_cli_jvm_args_append():
+    config = LauncherConfig(
+        account="GlobalAccount",
+        jvm=Path("/global/java"),
+        jvm_args=("-Xmx1G",),
+    )
+    instance = InstanceConfig(
+        minecraft_version="1.21.1",
+        account="InstanceAccount",
+        jvm_policy="system",
+        jvm_args=(),
+    )
+    spec = resolve_launch_spec(
+        version="1.21.1",
+        account=None,
+        jvm=None,
+        jvm_policy=None,
+        jvm_args=["-Xss1M"],
+        dry_run=False,
+        config=config,
+        instance=instance,
+    )
+    assert spec.account == "InstanceAccount"
+    assert spec.jvm is None
+    assert spec.jvm_policy == "system"
+    assert spec.jvm_args == ("-Xss1M",)
 
 
 def test_launch_spec_defaults_to_supported_jvm_policy():

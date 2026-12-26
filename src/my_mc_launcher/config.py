@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .errors import ConfigurationError
-from .models import LauncherConfig, LaunchSpec
+from .models import InstanceConfig, LauncherConfig, LaunchSpec
 
 JVM_POLICIES = frozenset(
     {"system", "mojang", "system-then-mojang", "mojang-then-system"}
@@ -108,8 +108,9 @@ def resolve_launch_spec(
     jvm_args: Sequence[str] | None,
     dry_run: bool,
     config: LauncherConfig,
+    instance: InstanceConfig | None = None,
 ) -> LaunchSpec:
-    """Apply command-line-over-config precedence to launch settings."""
+    """Apply command-line, instance, global, and built-in precedence."""
 
     version = version.strip()
     if not version:
@@ -126,20 +127,39 @@ def resolve_launch_spec(
         raise ConfigurationError(f"invalid JVM policy: {jvm_policy!r}")
     if config.jvm is not None and config.jvm_policy is not None:
         raise ConfigurationError("configured jvm and jvm_policy are mutually exclusive")
+    if instance is not None and instance.jvm is not None and instance.jvm_policy is not None:
+        raise ConfigurationError("instance jvm and jvm_policy are mutually exclusive")
+    if instance is not None and instance.jvm_policy is not None and instance.jvm_policy not in JVM_POLICIES:
+        raise ConfigurationError(f"invalid instance JVM policy: {instance.jvm_policy!r}")
     if account is not None and not account.strip():
         raise ConfigurationError("account selector must not be empty")
 
-    effective_account = config.account if account is None else account
+    if account is not None:
+        effective_account = account
+    elif instance is not None and instance.account is not None:
+        effective_account = instance.account
+    else:
+        effective_account = config.account
+
     if jvm is not None:
         effective_jvm, effective_jvm_policy = jvm, None
     elif jvm_policy is not None:
         effective_jvm, effective_jvm_policy = None, jvm_policy
+    elif instance is not None and instance.jvm is not None:
+        effective_jvm, effective_jvm_policy = instance.jvm, None
+    elif instance is not None and instance.jvm_policy is not None:
+        effective_jvm, effective_jvm_policy = None, instance.jvm_policy
     elif config.jvm is not None:
         effective_jvm, effective_jvm_policy = config.jvm, None
     else:
         effective_jvm = None
         effective_jvm_policy = config.jvm_policy or DEFAULT_JVM_POLICY
 
+    configured_jvm_args = (
+        instance.jvm_args
+        if instance is not None and instance.jvm_args is not None
+        else config.jvm_args
+    )
     cli_jvm_args = tuple(jvm_args or ())
     if any(not arg for arg in cli_jvm_args):
         raise ConfigurationError("JVM arguments must not be empty")
@@ -149,6 +169,6 @@ def resolve_launch_spec(
         account=effective_account,
         jvm=effective_jvm,
         jvm_policy=effective_jvm_policy,
-        jvm_args=tuple(config.jvm_args) + cli_jvm_args,
+        jvm_args=tuple(configured_jvm_args) + cli_jvm_args,
         dry_run=dry_run,
     )

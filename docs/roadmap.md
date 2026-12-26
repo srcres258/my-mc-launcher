@@ -2,130 +2,128 @@
 
 ## Guiding rule
 
-Each phase must leave a usable, tested increment.  Do not begin a later phase
-because its architecture is imaginable; begin it when the preceding acceptance
-criteria are met and its user value is needed.
+Each phase leaves a usable, tested increment. The frontend owns instance policy
+and paths; PortableMC remains responsible for authentication, installation,
+loader handling, and JVM launching.
 
-## Phase 0 — Investigation and design (current)
+## Phase 0 — Investigation and design — complete
 
-**Goal:** establish a verified v5 PortableMC integration boundary and a minimal
-MVP plan without writing launcher functionality.
+Delivered the verified PortableMC v5 boundary, XDG/config model, architecture,
+roadmap, and project instructions. No credentials or generated game data are
+part of the repository.
 
-**Deliverables:**
+## Phase 1 — Walking-skeleton MVP — complete
 
-- `docs/requirements.md`
-- `docs/architecture.md`
-- this roadmap
-- `AGENTS.md`
+Delivered and validated:
 
-**Done when:** the documents distinguish inspected facts from design decisions
-and open risks.  No implementation, credentials, generated game data, or VCS
-commit is part of this phase.
+- Python CLI, XDG paths, `--main-dir`, and `--config`;
+- global TOML configuration and JVM policy/argument handling;
+- PortableMC v5 subprocess adapter with machine-output parsing;
+- `account login`, `account list`, `version list`, `instance list`, and
+  compatibility command `run VERSION`;
+- Nix package, app, dev shell, and checks with PortableMC supplied by the
+  package wrapper;
+- automated tests and user-assisted real login/vanilla launch acceptance.
 
-## Phase 1 — Walking-skeleton MVP
+## Phase 2 — Real instance management — in progress
 
-**Goal:** `nix build` produces a CLI that can delegate real authentication and
-vanilla launch to Nix-packaged PortableMC while keeping mutable data outside the
-Nix store.
+### Goal
 
-### Implementation tasks and dependencies
+Replace the fixed bootstrap policy with explicit, stable-ID instances while
+preserving the PortableMC adapter contract and the existing `run VERSION`
+compatibility entry point.
 
-```text
-1 project skeleton ─┬─> 2 paths/config/models ─> 3 PortableMC adapter ─> 4 CLI
-                    │             │                       │                 │
-                    │             └─> 5 unit tests ───────┴─────────────────┤
-                    └─> 6 Nix flake/package wrapper ────────────────────────┤
-                                                                              ▼
-                                                              7 automated checks
-                                                                              ▼
-                                                              8 user-assisted E2E
+### Confirmed semantics
+
+- IDs match `^[a-z0-9_]{1,64}$`; uppercase, hyphens, whitespace, path
+  separators, and traversal are rejected.
+- `default` is reserved and cannot be created by `instance create`.
+- `instance create [ID] --minecraft-version VERSION` requires a Minecraft
+  version. Omitting ID generates a collision-free `instance_<hex>` ID.
+- Managed instances live at `instances/<id>/instance.toml` and
+  `instances/<id>/game/`.
+- `portablemc/`, the account database, cache, and logs remain shared according
+  to the existing XDG layout.
+- Metadata-only fields (`name`, `minecraft_version`, `account`, Java selection,
+  and JVM arguments) are configurable. ID, schema version, and paths are not.
+- `jvm` and `jvm_policy` are mutually exclusive. `--unset` clears optional
+  instance overrides so they can inherit global settings again.
+- Scalar precedence is CLI > instance > global > built-in default.
+- `jvm_args` uses the instance list when defined, otherwise the global list;
+  CLI `--jvm-arg` values append to that base list. An explicit instance empty
+  list clears the global list.
+- `run VERSION` continues to target `default/game/`, does not require or
+  implicitly rewrite `default/instance.toml`, and remains the legacy alias.
+- `instance delete` is intentionally not provided in this phase.
+
+### Persistent metadata
+
+The current schema is version 1:
+
+```toml
+schema_version = 1
+name = "Survival"
+minecraft_version = "1.21.1"
+account = "PlayerName"
+jvm_policy = "system-then-mojang"
+jvm_args = ["-Xmx2G"]
 ```
 
-| # | Task | Deliverable | Depends on |
-| --- | --- | --- | --- |
-| 1 | Create a minimal Python `src/` layout, `pyproject.toml`, entry point, and test layout. | Installable CLI skeleton; `--help` and `--version`. | Phase 0 approval. |
-| 2 | Implement immutable XDG path resolution, `--main-dir`/`--config`, basic TOML settings, staged configuration precedence, the bootstrap `default` instance path, and `LaunchSpec`. | Unit-tested policy layer with no subprocess calls. | 1. |
-| 3 | Implement the PortableMC v5 adapter. | Central argv construction; interactive login/launch execution; strict machine parser for account list; typed safe failures. | 2. |
-| 4 | Wire `account login`, `account list`, `version list`, `instance list`, and `run VERSION` including account, Java, JVM argument, and dry-run options. | User-facing MVP commands with resolved-path diagnostics. | 3. |
-| 5 | Add focused automated tests using temporary directories and a fake PortableMC executable. | Tests for paths, config, argv, output grammar, exits, and secret redaction. | 2, 3, 4 as applicable. |
-| 6 | Add `flake.nix`/lockfile and package wrapper. | `packages.default`, `apps.default`, `devShells.default`; PortableMC is available without user PATH setup. | 1; coordinate with 3 for binary injection. |
-| 7 | Run local automated validation. | Passing Python tests, formatter/linter if configured, `nix flake check`, `nix build`, and `nix run . -- --help`. | 4, 5, 6. |
-| 8 | Perform manual real-environment acceptance with the user. | Recorded results for login, account reuse, dry install, graphical launch, and game-world entry. | 7 and user availability. |
+The directory name is the authoritative ID. Metadata is written with a
+same-directory temporary file and `os.replace`; creation stages the complete
+instance before finalizing it. Missing or invalid metadata is reported by
+`instance list` instead of aborting the entire listing.
 
-### Phase 1 test and acceptance plan
+### Implementation sequence
 
-**Automated (no credentials, no network required except Nix input acquisition):**
+```text
+2.1 paths/models
+  -> 2.2 metadata and atomic storage
+  -> 2.3 configuration precedence
+  -> 2.4 CLI lifecycle commands
+  -> 2.5 per-instance PortableMC launch
+  -> 2.6 automated/Nix validation
+  -> 2.7 user-assisted multi-instance acceptance
+```
 
-- path defaults plus `--main-dir` and XDG overrides resolve to the documented layout;
-- `version list` reports the versions in the selected PortableMC main
-  directory, and `instance list` reports the selected launcher data root;
-- default/explicit `--config` file handling, staged config precedence, and
-  invalid mutually exclusive Java choices are tested;
-- the adapter passes an argv sequence, never a shell command;
-- account-list tabular records parse correctly and malformed/unknown records
-  fail safely;
-- child exit status and backend absence are mapped to non-zero frontend exits;
-- logs/errors redact configured sensitive patterns and never read a credential
-  file;
-- `nix build`, `nix flake check`, and `nix run . -- --help` succeed.
+1. **Paths and models:** separate shared `RuntimePaths` from derived
+   `InstancePaths`; add instance metadata and status models; retain compatible
+   `default` path properties.
+2. **Metadata/storage:** validate IDs, parse and serialize schema-versioned
+   TOML, create/update atomically, reject collisions, and classify configured,
+   bootstrap, uninitialized, and invalid directories.
+3. **Configuration:** merge global and selected instance settings without
+   allowing an instance to change `main_dir`; test JVM selection and list
+   precedence thoroughly.
+4. **CLI:** provide `instance create`, `instance list`, `instance configure`,
+   and `instance launch`; support optional-field clearing and keep `run`.
+5. **Backend integration:** pass the selected instance game directory to the
+   existing adapter; keep downloads and authentication shared.
+6. **Validation:** run focused pytest tests, `nix build`, `nix flake check`,
+   and `nix run . -- --help`.
+7. **Acceptance:** create and launch multiple instances, verify isolated game
+   directories, shared PortableMC resources, preserved `default` data, and
+   unchanged credential placement.
 
-**Manual, user-assisted (must be recorded as not run until actually done):**
+### Phase 2 acceptance criteria
 
-1. Run `my-mc-launcher account login` and complete Microsoft browser flow.
-2. Run `my-mc-launcher account list`; confirm the expected non-secret identity.
-3. Run `my-mc-launcher run VERSION --account ACCOUNT --dry`; confirm expected
-   installation paths and no game process.
-4. Run the corresponding non-dry command on a graphical Linux/NixOS session;
-   confirm Minecraft reaches the main menu and can create or enter a world.
-5. Close the game and launch again with the same account; confirm PortableMC
-   reuses/refreshes the cached session without a new login when still valid.
-6. Inspect paths and logs without exposing their contents: verify runtime data
-   is outside `/nix/store`, and credential material is neither versioned nor
-   logged.
-
-A login, display, driver, or Microsoft service failure is a test result to
-investigate—not a reason to mark the criterion passed.
-
-## Phase 2 — Instance management
-
-**Goal:** replace the single MVP `instances/default` bootstrap policy with
-explicit, ID-addressed instances while preserving the adapter contract.
-
-**Potential deliverables:**
-
-- an `instance create` operation accepting a validated optional user-supplied
-  ID or generating a collision-free ID;
-- `instance list`, `instance configure ID`, and `instance launch ID` commands;
-- persistent instance metadata and per-instance configuration at
-  `instances/<id>/instance.toml`;
-- a dedicated `instances/<id>/game/` directory per instance, with shared
-  `portablemc/` download resources;
-- migration of the MVP `default` instance and concurrency policy if warranted.
-
-Minecraft version is an instance setting, not a substitute for the instance ID.
-The detailed ID grammar and human display-name policy require a Phase 2 design
-review before implementation.
-
-**Entry criteria:** Phase 1 manual launch succeeds and the desired sharing model
-for downloads/accounts is agreed.
+- Two or more stable IDs can be created, configured, listed, and launched.
+- Each launch uses its own `instances/<id>/game/` directory.
+- Duplicate and invalid IDs fail without overwriting existing data.
+- Metadata corruption is diagnosed safely and does not expose credentials.
+- CLI, instance, global, and built-in precedence is covered by tests.
+- `run VERSION` still launches through the reserved default game directory.
+- No deletion command or destructive cleanup is introduced.
 
 ## Phase 3 — Mod-loader and modpack workflow
 
-**Goal:** expose selected PortableMC loader syntax through validated frontend
-commands, then add deliberate modpack import/install/update policy.
-
-**Potential deliverables:** typed version selectors, loader compatibility tests,
-modpack metadata/lockfile design, transactional update/rollback requirements.
-
-**Entry criteria:** instance semantics are stable.  Content API integration is
-not started merely because PortableMC can launch a loader.
+Only after instance semantics are stable, add typed loader selectors and the
+reviewed `.mrpack` import flow. Modpack installation will use an instance ID,
+not a Minecraft version, and must preserve staging, hash verification, safe
+archive paths, and no-overwrite-by-default behavior.
 
 ## Phase 4 — Content management and UX
 
-**Goal:** consider Modrinth/CurseForge integration, dependency resolution,
-content storage, richer automation, and only then a TUI/GUI if it solves a
-validated workflow problem.
-
-**Entry criteria:** explicit provider, licensing, API, security, and rollback
-requirements.  This phase requires a separate design review because its data
-and update semantics are materially more complex than the MVP.
+Consider provider integrations, dependency resolution, updates/rollback,
+content-addressed storage, and a richer UI only after their API, licensing,
+security, and recovery requirements receive a separate design review.

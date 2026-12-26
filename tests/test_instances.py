@@ -1,0 +1,106 @@
+from pathlib import Path
+
+import pytest
+
+from my_mc_launcher.errors import ConfigurationError
+from my_mc_launcher.instances import (
+    configure_instance,
+    create_instance,
+    list_instance_infos,
+    load_instance_config,
+)
+from my_mc_launcher.models import LauncherConfig
+from my_mc_launcher.paths import instance_paths, resolve_runtime_paths, validate_instance_id
+
+
+def runtime_paths(tmp_path):
+    return resolve_runtime_paths(
+        {"HOME": str(tmp_path / "home")}, config=LauncherConfig()
+    )
+
+
+def test_instance_id_accepts_only_lowercase_safe_names():
+    assert validate_instance_id("survival_1") == "survival_1"
+    with pytest.raises(ConfigurationError):
+        validate_instance_id("Survival")
+    with pytest.raises(ConfigurationError):
+        validate_instance_id("survival-world")
+    with pytest.raises(ConfigurationError):
+        validate_instance_id("../outside")
+
+
+def test_create_and_load_instance_is_atomic_layout(tmp_path):
+    paths = runtime_paths(tmp_path)
+    created = create_instance(
+        paths,
+        "survival",
+        minecraft_version="1.21.1",
+        name="Survival",
+        jvm_args=("-Xmx2G",),
+    )
+    assert created == "survival"
+    selected = instance_paths(paths, "survival")
+    assert selected.game_dir.is_dir()
+    assert load_instance_config(selected.metadata_file) is not None
+    config = load_instance_config(selected.metadata_file)
+    assert config is not None
+    assert config.minecraft_version == "1.21.1"
+    assert config.name == "Survival"
+    assert config.jvm_args == ("-Xmx2G",)
+
+    with pytest.raises(ConfigurationError, match="already exists"):
+        create_instance(paths, "survival", minecraft_version="1.20.1")
+
+
+def test_default_cannot_be_created(tmp_path):
+    with pytest.raises(ConfigurationError, match="reserved"):
+        create_instance(runtime_paths(tmp_path), "default", minecraft_version="1.21.1")
+
+
+def test_configure_updates_fields_and_can_clear_overrides(tmp_path):
+    paths = runtime_paths(tmp_path)
+    create_instance(
+        paths,
+        "survival",
+        minecraft_version="1.21.1",
+        jvm=Path("/config/java"),
+        jvm_args=("-Xmx2G",),
+    )
+    configure_instance(
+        paths,
+        "survival",
+        minecraft_version="1.20.4",
+        jvm_policy="system",
+        unset={"jvm_args"},
+    )
+    config = load_instance_config(instance_paths(paths, "survival").metadata_file)
+    assert config is not None
+    assert config.minecraft_version == "1.20.4"
+    assert config.jvm is None
+    assert config.jvm_policy == "system"
+    assert config.jvm_args is None
+
+
+def test_configure_can_initialize_default_but_requires_version(tmp_path):
+    paths = runtime_paths(tmp_path)
+    with pytest.raises(ConfigurationError, match="minecraft-version"):
+        configure_instance(paths, "default")
+    configure_instance(paths, "default", minecraft_version="1.21.1")
+    config = load_instance_config(instance_paths(paths, "default").metadata_file)
+    assert config is not None
+    assert config.minecraft_version == "1.21.1"
+
+
+def test_list_classifies_bootstrap_configured_and_invalid_instances(tmp_path):
+    paths = runtime_paths(tmp_path)
+    paths.instances_root.mkdir(parents=True)
+    (paths.instances_root / "default").mkdir()
+    create_instance(paths, "survival", minecraft_version="1.21.1")
+    broken = paths.instances_root / "broken"
+    broken.mkdir()
+    (broken / "instance.toml").write_text("schema_version = 1\n", encoding="utf-8")
+
+    infos = {item.instance_id: item for item in list_instance_infos(paths)}
+    assert infos["default"].status == "bootstrap"
+    assert infos["survival"].status == "configured"
+    assert infos["broken"].status == "invalid"

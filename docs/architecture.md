@@ -2,8 +2,8 @@
 
 ## 1. Status and design basis
 
-This is a Phase 0 design, not an implementation report.  It is based on local
-PortableMC **5.0.3** CLI help and the Nixpkgs 26.11 package expression inspected
+This document describes the implemented Phase 1 boundary and the Phase 2
+instance-management design. It is based on local PortableMC **5.0.3** CLI help and the Nixpkgs 26.11 package expression inspected
 on 2026-12-25.  Upstream's latest observed release is v5.0.6.  Consequently,
 the implementation must pin Nixpkgs and treat PortableMC v5 as the supported
 backend contract; it must not infer a contract from legacy Python-era
@@ -39,18 +39,18 @@ naming conventions, but responsibility boundaries are required.
 | Module | Responsibility | Must not do |
 | --- | --- | --- |
 | `cli` | Parse commands, format user messages, choose exit status. | Build PortableMC flags inline or read credential JSON. |
-| `config` | Load/validate basic TOML settings and apply CLI-over-config-over-default precedence. | Run subprocesses. |
-| `paths` | Resolve XDG paths plus `--main-dir`/`--config` overrides, create directories, return an immutable path set. | Make policy decisions from CLI text. |
-| `models` | Small immutable data structures such as `LaunchSpec`, `Account`, `InstanceRef`, and `RuntimePaths`. | Represent a generic backend plugin system. |
+| `config` | Load/validate global TOML settings and merge CLI/instance/global/default launch policy. | Run subprocesses or write instance metadata. |
+| `paths` | Resolve XDG paths plus `--main-dir`/`--config` overrides, derive safe instance paths, and create directories. | Make backend decisions from CLI text. |
+| `instances` | Validate IDs, read/write schema-versioned `instance.toml`, atomically create/update instances, and classify listings. | Construct PortableMC commands or own credentials. |
+| `models` | Small immutable data structures such as `LaunchSpec`, `InstanceConfig`, `InstancePaths`, `Account`, and `RuntimePaths`. | Represent a generic backend plugin system. |
 | `portablemc` | Build argv, invoke PortableMC, stream interactive processes, parse v5 machine records, map known failures. | Decide XDG policy or own tokens. |
 | `logging` | Configure redacting application diagnostics. | Log complete subprocess output or config values indiscriminately. |
 
-`LaunchSpec` should contain only current launch policy: a version identifier,
+`LaunchSpec` contains only current launch policy: a version identifier,
 optional account selector, optional Java executable, optional JVM policy,
-additional JVM arguments, and dry-run status.  It is an internal value object,
-not a public universal launcher API.  In the MVP it targets the fixed
-`InstanceRef("default")`; Phase 2 will resolve a user-selected ID to an
-`InstanceRef` before constructing a launch specification.
+additional JVM arguments, and dry-run status. `InstancePaths` separately
+resolves a stable ID to its metadata and game directories. The adapter accepts
+that selected path without learning instance metadata semantics.
 
 ## 4. Dependency relationships
 
@@ -128,9 +128,12 @@ $XDG_CONFIG_HOME/my-mc-launcher/
 $XDG_DATA_HOME/my-mc-launcher/        # frontend main directory; --main-dir overrides this root
   portablemc/                         # PortableMC --main-dir: versions, assets, libraries, Mojang JVMs
   instances/
-    default/                          # fixed bootstrap instance in the MVP
-      instance.toml                   # reserved for Phase 2 instance metadata/configuration
+    default/                          # reserved bootstrap/compatibility instance
+      instance.toml                   # optional Phase 2 metadata for explicit management
       game/                           # PortableMC --mc-dir: saves, options, screenshots, packs
+    <id>/
+      instance.toml                   # schema-versioned launcher-owned metadata
+      game/                           # selected PortableMC --mc-dir
 
 $XDG_CACHE_HOME/my-mc-launcher/
   natives/                            # --bin-dir: extracted native libraries, rebuildable
@@ -171,14 +174,14 @@ in depth, not a replacement for account security.
 state: it is session-scoped and may be deleted on logout.  It may later host
 short-lived lock or IPC files only if a concrete need arises.
 
-The `default` directory is a temporary MVP bootstrap instance, not an
-instance-management system.  In Phase 2 each instance will have a stable,
-unique ID and live at `instances/<id>/`; the manager will map that ID to its
-own `--mc-dir` while sharing the existing `portablemc/` main directory and
-adapter.  A user may supply an ID during creation or let the launcher generate
-one; implementation must validate IDs, reserve `default`, and reject
-collisions.  The exact identifier grammar and display-name policy are deferred
-until the instance-create command is designed.
+Phase 2 implements stable instance IDs matching `^[a-z0-9_]{1,64}$` and
+reserves `default`. `instance create` requires a Minecraft version, optionally
+generates a collision-free ID, and stages `instance.toml` plus `game/` before
+finalizing the directory. Metadata-only updates use atomic replacement. The
+ID is the directory name and cannot be changed; instance paths are always
+`instances/<id>/game/` and cannot be configured in metadata. `run VERSION`
+remains a compatibility alias using `default/game/` without implicitly writing
+metadata. Downloads, credentials, and caches are shared as in Phase 1.
 
 ## 7. Authentication delegation
 
@@ -248,9 +251,9 @@ future compatibility decision.
   versions, and `instance list` exposes the launcher data-root instance
   directories.  These commands also print resolved paths to make accidental
   XDG/configuration changes visible across shell sessions.
-- **Instance manager:** create/list/configure/launch stable instance IDs;
+- **Instance manager:** implemented create/list/configure/launch stable IDs;
   resolve an ID to `instances/<id>/`, a dedicated `--mc-dir`, and instance
-  metadata/configuration while retaining `PortableMCAdapter`.
+  metadata while retaining `PortableMCAdapter`.
 - **Loader support:** validate a typed launcher version selector and map it to
   PortableMC's v5 `fabric:`, `quilt:`, `forge:`, and related syntax.
 - **Mod/modpack management:** operate on a chosen game directory before calling

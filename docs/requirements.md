@@ -28,7 +28,10 @@ provide these user-facing operations:
 | `my-mc-launcher account list` | Show cached PortableMC accounts (username and UUID). |
 | `my-mc-launcher run VERSION` | Install if necessary and launch a vanilla Minecraft version. |
 | `my-mc-launcher version list` | List versions installed in the configured PortableMC main directory. |
-| `my-mc-launcher instance list` | List launcher instance directories, including the reserved MVP `default`. |
+| `my-mc-launcher instance list` | List launcher instances, including the reserved `default`. |
+| `my-mc-launcher instance create [ID] --minecraft-version VERSION` | Create an isolated instance without downloading game files. |
+| `my-mc-launcher instance configure ID` | Modify supported instance metadata fields. |
+| `my-mc-launcher instance launch ID` | Install if necessary and launch the selected instance. |
 
 `run` shall additionally support: an optional authenticated account selector,
 a Java executable override, a JVM-selection policy, repeated JVM arguments,
@@ -74,12 +77,20 @@ built-in defaults; an explicitly selected missing or invalid file is a clear,
 non-zero configuration error.  Configuration precedence is defined in the
 architecture document.
 
-The MVP has one bootstrap instance with the reserved ID `default`; it does not
-yet provide instance lifecycle commands.  The future instance manager shall
-assign every managed instance a unique ID, generated automatically or supplied
-by the user subject to validation.  It shall use that ID for configuration and
-launch operations, rather than treating a Minecraft version as an instance
-identity.
+The launcher reserves the bootstrap instance ID `default`. Phase 2 provides
+explicit instance lifecycle commands. Instance IDs are stable directory-safe
+names matching `^[a-z0-9_]{1,64}$`; `default` cannot be created as a new
+instance. Omitting an ID generates a collision-free ID. Each managed instance
+has `instances/<id>/instance.toml` and `instances/<id>/game/`, while PortableMC
+downloads and the account database remain shared. Minecraft version identifies
+an artifact to install, not a durable launcher instance.
+
+`instance create` requires `--minecraft-version`. `instance configure` may
+modify metadata-only fields such as name, Minecraft version, account, Java
+selection, and JVM arguments. Instance IDs, schema versions, and paths are not
+mutable. `run VERSION` remains a compatibility alias targeting
+`instances/default/game/`; it neither requires nor implicitly rewrites default
+metadata. There is no instance deletion command in Phase 2.
 
 No mutable runtime data may be written to `/nix/store`.
 
@@ -127,16 +138,16 @@ Included in the first implementation phase:
 3. A PortableMC v5 subprocess adapter.
 4. Account login and account listing delegated to PortableMC.
 5. Vanilla version install and launch, including selected-account launch.
-6. Installed-version and bootstrap-instance listing with resolved path display.
+6. Installed-version and instance listing with resolved path display.
 7. Java executable/JVM policy and additive JVM-argument configuration.
-8. A Nix flake exposing `packages.default`, `apps.default`, and `devShells.default`.
-9. Automated unit tests plus documented, user-assisted real-environment checks.
+8. Stable-ID instance creation, configuration, and per-instance launch paths.
+9. A Nix flake exposing `packages.default`, `apps.default`, and `devShells.default`.
+10. Automated unit tests plus documented, user-assisted real-environment checks.
 
 ## 5. Out of scope
 
-The MVP will not implement instance lifecycle commands beyond its fixed
-`default` bootstrap instance, modpack import or updates, Modrinth/CurseForge
-integration, mod dependency resolution,
+Phase 2 does not implement instance deletion. The launcher also does not
+implement modpack import or updates, Modrinth/CurseForge integration, mod dependency resolution,
 content-addressed storage, lockfiles/rollback, a TUI/GUI, custom Microsoft
 OAuth, or custom Minecraft authentication.
 

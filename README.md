@@ -15,6 +15,9 @@ nix run . -- account login
 nix run . -- account list
 nix run . -- version list
 nix run . -- instance list
+nix run . -- instance create survival --minecraft-version 1.21.1
+nix run . -- instance configure survival --jvm-arg=-Xmx2G
+nix run . -- instance launch survival --account PLAYER_OR_UUID
 nix run . -- run 1.21.1 --account PLAYER_OR_UUID
 ```
 
@@ -26,9 +29,15 @@ The frontend accepts global `--main-dir PATH` (launcher data root override)
 and `--config PATH` (global TOML configuration file override). Both are also
 accepted after a leaf subcommand. `version list` displays the installed
 Minecraft versions found in the configured PortableMC main directory, while
-`instance list` displays the launcher instance directories and the reserved
-MVP `default` instance. Both commands print the resolved data root so a new
-shell can reveal an accidentally changed XDG/configuration context.
+`instance list` displays launcher-owned instances, including the reserved
+`default` compatibility instance. Create IDs with lowercase letters, digits,
+and underscores only; omitting an ID generates one. `instance create` requires
+`--minecraft-version`, while `instance configure` changes metadata-only fields.
+`instance launch ID` uses an isolated `instances/<id>/game/` directory and the
+shared PortableMC download directory. `run VERSION` remains the compatibility
+entry point for `default` and does not rewrite its metadata. Both listing
+commands print the resolved data root so a new shell can reveal an accidentally
+changed XDG/configuration context.
 
 ## Configuration
 

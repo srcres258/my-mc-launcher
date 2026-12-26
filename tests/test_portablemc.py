@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from my_mc_launcher.errors import BackendError, ConfigurationError, ProtocolError
-from my_mc_launcher.models import InstalledVersion, LaunchSpec, LauncherConfig
+from my_mc_launcher.models import InstancePaths, InstalledVersion, LaunchSpec, LauncherConfig
 from my_mc_launcher.paths import resolve_runtime_paths
 from my_mc_launcher.portablemc import (
     PortableMCAdapter,
@@ -132,6 +132,20 @@ def test_build_launch_argv_has_canonical_v5_options(tmp_path):
         "--jvm-arg=-XX:+UseG1GC",
         "--dry",
     ]
+
+
+def test_build_launch_argv_uses_selected_instance_game_directory(tmp_path):
+    paths = runtime_paths(tmp_path)
+    selected = InstancePaths(
+        "survival",
+        paths.instances_root / "survival",
+        paths.instances_root / "survival/instance.toml",
+        paths.instances_root / "survival/game",
+    )
+    argv = build_launch_argv(
+        "portablemc", paths, LaunchSpec(version="1.21.1"), selected
+    )
+    assert argv[argv.index("--mc-dir") + 1] == str(selected.game_dir)
 
 
 def test_build_launch_argv_uses_username_and_policy(tmp_path):

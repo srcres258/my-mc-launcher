@@ -15,11 +15,18 @@ from .config import (
     load_config_file,
     resolve_launch_spec,
 )
-from .errors import LauncherError
+from .errors import ConfigurationError, LauncherError
+from .instances import (
+    configure_instance,
+    create_instance,
+    list_instance_infos,
+    load_instance_config,
+    UNSET,
+)
 from .log import configure_logging
 from .models import LauncherConfig, LaunchSpec, RuntimePaths
 from .paths import (
-    list_instances,
+    instance_paths,
     prepare_runtime_paths,
     resolve_config_file_path,
     resolve_runtime_paths,
@@ -92,15 +99,74 @@ def build_parser() -> argparse.ArgumentParser:
     _add_runtime_options(version_list_parser, suppress_default=True)
 
     instance_parser = subparsers.add_parser(
-        "instance", help="inspect launcher instances"
+        "instance", help="manage launcher instances"
     )
     instance_sub = instance_parser.add_subparsers(
         dest="instance_command", required=True
     )
     instance_list_parser = instance_sub.add_parser(
-        "list", help="list instance directories under the launcher data root"
+        "list", help="list instances under the launcher data root"
     )
     _add_runtime_options(instance_list_parser, suppress_default=True)
+
+    instance_create_parser = instance_sub.add_parser(
+        "create", help="create an instance without downloading game files"
+    )
+    _add_runtime_options(instance_create_parser, suppress_default=True)
+    instance_create_parser.add_argument("instance_id", nargs="?", metavar="ID")
+    instance_create_parser.add_argument(
+        "--minecraft-version", required=True, metavar="VERSION"
+    )
+    instance_create_parser.add_argument("--name", metavar="NAME")
+    instance_create_parser.add_argument("--account", metavar="NAME_OR_UUID")
+    create_jvm = instance_create_parser.add_mutually_exclusive_group()
+    create_jvm.add_argument("--jvm", metavar="PATH", type=Path)
+    create_jvm.add_argument("--jvm-policy", choices=sorted(JVM_POLICIES))
+    instance_create_parser.add_argument(
+        "--jvm-arg", action="append", metavar="ARG"
+    )
+
+    instance_configure_parser = instance_sub.add_parser(
+        "configure", help="modify an instance's persistent metadata"
+    )
+    _add_runtime_options(instance_configure_parser, suppress_default=True)
+    instance_configure_parser.add_argument("instance_id", metavar="ID")
+    instance_configure_parser.add_argument("--minecraft-version", metavar="VERSION")
+    instance_configure_parser.add_argument("--name", metavar="NAME")
+    instance_configure_parser.add_argument("--account", metavar="NAME_OR_UUID")
+    configure_jvm = instance_configure_parser.add_mutually_exclusive_group()
+    configure_jvm.add_argument("--jvm", metavar="PATH", type=Path)
+    configure_jvm.add_argument("--jvm-policy", choices=sorted(JVM_POLICIES))
+    instance_configure_parser.add_argument(
+        "--jvm-arg", action="append", metavar="ARG"
+    )
+    instance_configure_parser.add_argument(
+        "--clear-jvm-args",
+        action="store_true",
+        help="persist an empty JVM-argument list instead of inheriting global arguments",
+    )
+    instance_configure_parser.add_argument(
+        "--unset",
+        action="append",
+        choices=("account", "jvm", "jvm_policy", "jvm_args"),
+        help="clear an optional instance field; repeatable",
+    )
+
+    instance_launch_parser = instance_sub.add_parser(
+        "launch", help="install if needed and launch an instance"
+    )
+    _add_runtime_options(instance_launch_parser, suppress_default=True)
+    instance_launch_parser.add_argument("instance_id", metavar="ID")
+    instance_launch_parser.add_argument("--account", metavar="NAME_OR_UUID")
+    launch_jvm = instance_launch_parser.add_mutually_exclusive_group()
+    launch_jvm.add_argument("--jvm", metavar="PATH", type=Path)
+    launch_jvm.add_argument("--jvm-policy", choices=sorted(JVM_POLICIES))
+    instance_launch_parser.add_argument(
+        "--jvm-arg", action="append", metavar="ARG"
+    )
+    instance_launch_parser.add_argument(
+        "--dry", action="store_true", help="ensure the version is installed but do not launch"
+    )
 
     run_parser = subparsers.add_parser(
         "run", help="install if needed and launch a vanilla Minecraft version"
@@ -176,7 +242,7 @@ def _execute(args: argparse.Namespace) -> int:
     if args.command == "version":
         return _handle_version(args, paths, adapter, logger)
     if args.command == "instance":
-        return _handle_instance(args, paths, logger)
+        return _handle_instance(args, paths, config, adapter, logger)
     if args.command == "run":
         return _handle_run(args, paths, config, adapter, logger)
     raise LauncherError(f"unknown command: {args.command}")
@@ -240,19 +306,93 @@ def _handle_version(
 def _handle_instance(
     args: argparse.Namespace,
     paths: RuntimePaths,
+    config: LauncherConfig,
+    adapter: PortableMCAdapter,
     logger: logging.Logger,
 ) -> int:
-    if args.instance_command != "list":
-        raise LauncherError(f"unknown instance command: {args.instance_command}")
+    if args.instance_command == "list":
+        instances = list_instance_infos(paths)
+        logger.info("instance list returned=%d", len(instances))
+        print(f"Data root: {paths.data_root}")
+        print("Instances:")
+        for instance in instances:
+            details = []
+            if instance.name is not None:
+                details.append(instance.name)
+            if instance.minecraft_version is not None:
+                details.append(instance.minecraft_version)
+            status = (
+                "bootstrap (not initialized)"
+                if instance.status == "bootstrap"
+                else instance.status
+            )
+            suffix = "\t" + "\t".join(details) if details else ""
+            print(f"{instance.instance_id}{suffix}\t{status}\t{instance.path}")
+        return 0
 
-    instances = list_instances(paths)
-    logger.info("instance list returned=%d", len(instances))
-    print(f"Data root: {paths.data_root}")
-    print("Instances:")
-    for instance in instances:
-        status = "present" if instance.exists else "bootstrap (not initialized)"
-        print(f"{instance.instance_id}\t{instance.path}\t{status}")
-    return 0
+    if args.instance_command == "create":
+        jvm_args = tuple(args.jvm_arg or ())
+        if any(not value for value in jvm_args):
+            raise ConfigurationError("JVM arguments must not be empty")
+        created_id = create_instance(
+            paths,
+            args.instance_id,
+            minecraft_version=args.minecraft_version,
+            name=args.name,
+            account=args.account,
+            jvm=args.jvm,
+            jvm_policy=args.jvm_policy,
+            jvm_args=jvm_args if args.jvm_arg is not None else None,
+        )
+        logger.info("instance created id=%s", created_id)
+        print(f"Created instance: {created_id}")
+        return 0
+
+    if args.instance_command == "configure":
+        if args.clear_jvm_args and args.jvm_arg is not None:
+            raise ConfigurationError("--clear-jvm-args and --jvm-arg are mutually exclusive")
+        jvm_args = (
+            ()
+            if args.clear_jvm_args
+            else tuple(args.jvm_arg or ()) if args.jvm_arg is not None else None
+        )
+        if jvm_args is not None and any(not value for value in jvm_args):
+            raise ConfigurationError("JVM arguments must not be empty")
+        updated = configure_instance(
+            paths,
+            args.instance_id,
+            minecraft_version=args.minecraft_version if args.minecraft_version is not None else UNSET,
+            name=args.name if args.name is not None else UNSET,
+            account=args.account if args.account is not None else UNSET,
+            jvm=args.jvm if args.jvm is not None else UNSET,
+            jvm_policy=args.jvm_policy if args.jvm_policy is not None else UNSET,
+            jvm_args=jvm_args if args.clear_jvm_args or args.jvm_arg is not None else UNSET,
+            unset=set(args.unset or ()),
+        )
+        logger.info("instance configured id=%s", args.instance_id)
+        print(f"Configured instance: {args.instance_id}")
+        return 0
+
+    if args.instance_command == "launch":
+        selected = instance_paths(paths, args.instance_id)
+        instance_config = load_instance_config(selected.metadata_file)
+        assert instance_config is not None
+        prepare_runtime_paths(paths, for_launch=True, instance=selected)
+        spec = resolve_launch_spec(
+            version=instance_config.minecraft_version,
+            account=args.account,
+            jvm=args.jvm,
+            jvm_policy=args.jvm_policy,
+            jvm_args=args.jvm_arg,
+            dry_run=args.dry,
+            config=config,
+            instance=instance_config,
+        )
+        return_code = adapter.launch(paths, spec, selected)
+        logger.info("instance launch id=%s exit=%s", selected.instance_id, return_code)
+        return return_code
+
+    raise LauncherError(f"unknown instance command: {args.instance_command}")
 
 
 def _handle_run(

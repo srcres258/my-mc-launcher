@@ -1,0 +1,335 @@
+"""Launcher-owned instance metadata and lifecycle operations."""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import tomllib
+from pathlib import Path
+from typing import Any
+
+from .config import JVM_POLICIES
+from .errors import ConfigurationError, LocalEnvironmentError
+from .models import InstanceConfig, InstanceInfo, RuntimePaths
+from .paths import DEFAULT_INSTANCE_ID, instance_paths, validate_instance_id
+
+INSTANCE_SCHEMA_VERSION = 1
+_ALLOWED_KEYS = frozenset(
+    {"schema_version", "name", "minecraft_version", "account", "jvm", "jvm_policy", "jvm_args"}
+)
+UNSET = object()
+_UNSET = UNSET
+
+
+def _validate_minecraft_version(value: str) -> str:
+    version = value.strip()
+    if not version or version.startswith("-") or ":" in version:
+        raise ConfigurationError(f"invalid Minecraft version: {value!r}")
+    return version
+
+
+def _optional_string(data: dict[str, Any], key: str, source: Path) -> str | None:
+    value = data.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigurationError(f"{key} must be a non-empty string in {source}")
+    return value
+
+
+def load_instance_config(path: Path, *, explicit: bool = True) -> InstanceConfig | None:
+    """Load and validate one instance metadata file."""
+
+    path = Path(path)
+    if not path.exists():
+        if explicit:
+            raise ConfigurationError(f"instance metadata does not exist: {path}")
+        return None
+    try:
+        with path.open("rb") as stream:
+            data = tomllib.load(stream)
+    except OSError as exc:
+        raise ConfigurationError(f"cannot read instance metadata {path}: {exc}") from exc
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigurationError(f"invalid TOML in {path}: {exc}") from exc
+
+    unknown = sorted(set(data) - _ALLOWED_KEYS)
+    if unknown:
+        raise ConfigurationError(
+            f"unknown instance configuration key(s) in {path}: {', '.join(unknown)}"
+        )
+    schema_version = data.get("schema_version")
+    if schema_version != INSTANCE_SCHEMA_VERSION:
+        raise ConfigurationError(
+            f"unsupported instance schema_version in {path}: {schema_version!r}"
+        )
+    raw_version = data.get("minecraft_version")
+    if not isinstance(raw_version, str):
+        raise ConfigurationError(f"minecraft_version must be a string in {path}")
+    version = _validate_minecraft_version(raw_version)
+    name = _optional_string(data, "name", path)
+    account = _optional_string(data, "account", path)
+    jvm_value = _optional_string(data, "jvm", path)
+    jvm_policy = _optional_string(data, "jvm_policy", path)
+    if jvm_policy is not None and jvm_policy not in JVM_POLICIES:
+        choices = ", ".join(sorted(JVM_POLICIES))
+        raise ConfigurationError(
+            f"invalid jvm_policy in {path}: {jvm_policy!r}; expected one of {choices}"
+        )
+    if jvm_value is not None and jvm_policy is not None:
+        raise ConfigurationError(f"jvm and jvm_policy are mutually exclusive in {path}")
+    jvm_args_value = data.get("jvm_args")
+    if jvm_args_value is None:
+        jvm_args = None
+    elif (
+        not isinstance(jvm_args_value, list)
+        or any(not isinstance(item, str) or not item for item in jvm_args_value)
+    ):
+        raise ConfigurationError(
+            f"jvm_args must be a list of non-empty strings in {path}"
+        )
+    else:
+        jvm_args = tuple(jvm_args_value)
+
+    return InstanceConfig(
+        minecraft_version=version,
+        name=name,
+        account=account,
+        jvm=Path(jvm_value).expanduser() if jvm_value is not None else None,
+        jvm_policy=jvm_policy,
+        jvm_args=jvm_args,
+    )
+
+
+def _toml_string(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _serialize_instance_config(config: InstanceConfig) -> str:
+    lines = [f"schema_version = {INSTANCE_SCHEMA_VERSION}"]
+    if config.name is not None:
+        lines.append(f"name = {_toml_string(config.name)}")
+    lines.append(f"minecraft_version = {_toml_string(config.minecraft_version)}")
+    if config.account is not None:
+        lines.append(f"account = {_toml_string(config.account)}")
+    if config.jvm is not None:
+        lines.append(f"jvm = {_toml_string(str(config.jvm))}")
+    elif config.jvm_policy is not None:
+        lines.append(f"jvm_policy = {_toml_string(config.jvm_policy)}")
+    if config.jvm_args is not None:
+        values = ", ".join(_toml_string(arg) for arg in config.jvm_args)
+        lines.append(f"jvm_args = [{values}]")
+    return "\n".join(lines) + "\n"
+
+
+def write_instance_config(path: Path, config: InstanceConfig) -> None:
+    """Atomically replace an instance metadata file."""
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp-{secrets.token_hex(8)}")
+    try:
+        with temporary.open("x", encoding="utf-8") as stream:
+            stream.write(_serialize_instance_config(config))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except OSError as exc:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise LocalEnvironmentError(f"cannot write instance metadata {path}: {exc}") from exc
+
+
+def _generated_id(paths: RuntimePaths) -> str:
+    for _ in range(100):
+        candidate = f"instance_{secrets.token_hex(4)}"
+        if not (paths.instances_root / candidate).exists():
+            return candidate
+    raise LocalEnvironmentError("could not generate a unique instance ID")
+
+
+def create_instance(
+    paths: RuntimePaths,
+    instance_id: str | None,
+    *,
+    minecraft_version: str,
+    name: str | None = None,
+    account: str | None = None,
+    jvm: Path | None = None,
+    jvm_policy: str | None = None,
+    jvm_args: tuple[str, ...] | None = None,
+) -> str:
+    """Create a fully initialized instance without downloading game files."""
+
+    selected_id = _generated_id(paths) if instance_id is None else validate_instance_id(instance_id)
+    if selected_id == DEFAULT_INSTANCE_ID:
+        raise ConfigurationError("the reserved default instance cannot be created")
+    selected = instance_paths(paths, selected_id)
+    if selected.instance_dir.exists():
+        raise ConfigurationError(f"instance already exists: {selected_id}")
+    if jvm is not None and jvm_policy is not None:
+        raise ConfigurationError("jvm and jvm_policy are mutually exclusive")
+    if jvm_policy is not None and jvm_policy not in JVM_POLICIES:
+        raise ConfigurationError(f"invalid JVM policy: {jvm_policy!r}")
+    if jvm_args is not None and any(not arg for arg in jvm_args):
+        raise ConfigurationError("JVM arguments must not be empty")
+    if account is not None and not account.strip():
+        raise ConfigurationError("account selector must not be empty")
+    config = InstanceConfig(
+        minecraft_version=_validate_minecraft_version(minecraft_version),
+        name=name or selected_id,
+        account=account,
+        jvm=jvm,
+        jvm_policy=jvm_policy,
+        jvm_args=jvm_args,
+    )
+    paths.instances_root.mkdir(parents=True, exist_ok=True)
+    staging = paths.instances_root / f".{selected_id}.tmp-{secrets.token_hex(8)}"
+    try:
+        staging.mkdir()
+        (staging / "game").mkdir()
+        write_instance_config(staging / "instance.toml", config)
+        os.rename(staging, selected.instance_dir)
+    except FileExistsError as exc:
+        raise ConfigurationError(f"instance already exists: {selected_id}") from exc
+    except OSError as exc:
+        raise LocalEnvironmentError(f"cannot create instance {selected_id}: {exc}") from exc
+    finally:
+        if staging.exists():
+            try:
+                for child in staging.iterdir():
+                    if child.is_dir():
+                        child.rmdir()
+                    else:
+                        child.unlink()
+                staging.rmdir()
+            except OSError:
+                pass
+    return selected_id
+
+
+def save_instance_config(paths: RuntimePaths, instance_id: str, config: InstanceConfig) -> None:
+    """Persist metadata for an existing or explicitly configured instance."""
+
+    selected = instance_paths(paths, instance_id)
+    if not selected.instance_dir.exists():
+        raise ConfigurationError(f"instance does not exist: {selected.instance_id}")
+    if not selected.instance_dir.is_dir():
+        raise LocalEnvironmentError(f"instance path is not a directory: {selected.instance_dir}")
+    if config.jvm is not None and config.jvm_policy is not None:
+        raise ConfigurationError("jvm and jvm_policy are mutually exclusive")
+    if config.jvm_policy is not None and config.jvm_policy not in JVM_POLICIES:
+        raise ConfigurationError(f"invalid JVM policy: {config.jvm_policy!r}")
+    if config.jvm_args is not None and any(not arg for arg in config.jvm_args):
+        raise ConfigurationError("JVM arguments must not be empty")
+    write_instance_config(selected.metadata_file, config)
+
+
+def configure_instance(
+    paths: RuntimePaths,
+    instance_id: str,
+    *,
+    minecraft_version: str | None | object = _UNSET,
+    name: str | None | object = _UNSET,
+    account: str | None | object = _UNSET,
+    jvm: Path | None | object = _UNSET,
+    jvm_policy: str | None | object = _UNSET,
+    jvm_args: tuple[str, ...] | None | object = _UNSET,
+    unset: set[str] | None = None,
+) -> InstanceConfig:
+    """Apply metadata-only configuration updates atomically."""
+
+    selected = instance_paths(paths, instance_id)
+    current = load_instance_config(selected.metadata_file, explicit=False)
+    unset = unset or set()
+    if current is None:
+        if minecraft_version is _UNSET:
+            raise ConfigurationError(
+                f"instance {selected.instance_id} has no metadata; --minecraft-version is required"
+            )
+        current = InstanceConfig(minecraft_version=_validate_minecraft_version(str(minecraft_version)), name=selected.instance_id)
+    values = {
+        "minecraft_version": current.minecraft_version,
+        "name": current.name,
+        "account": current.account,
+        "jvm": current.jvm,
+        "jvm_policy": current.jvm_policy,
+        "jvm_args": current.jvm_args,
+    }
+    for key, value in (
+        ("minecraft_version", minecraft_version),
+        ("name", name),
+        ("account", account),
+        ("jvm", jvm),
+        ("jvm_policy", jvm_policy),
+        ("jvm_args", jvm_args),
+    ):
+        if value is not _UNSET:
+            values[key] = value
+    for key in unset:
+        if key not in {"account", "jvm", "jvm_policy", "jvm_args"}:
+            raise ConfigurationError(f"cannot unset instance field: {key}")
+        values[key] = None
+    if "jvm" in unset and jvm_policy is not _UNSET:
+        values["jvm_policy"] = jvm_policy
+    if "jvm_policy" in unset and jvm is not _UNSET:
+        values["jvm"] = jvm
+    if jvm is not _UNSET:
+        values["jvm_policy"] = None
+    if jvm_policy is not _UNSET:
+        values["jvm"] = None
+    if values["account"] is not None and not str(values["account"]).strip():
+        raise ConfigurationError("account selector must not be empty")
+    updated = InstanceConfig(
+        minecraft_version=_validate_minecraft_version(str(values["minecraft_version"])),
+        name=values["name"],
+        account=values["account"],
+        jvm=values["jvm"],
+        jvm_policy=values["jvm_policy"],
+        jvm_args=values["jvm_args"],
+    )
+    if not selected.instance_dir.exists():
+        selected.instance_dir.mkdir(parents=True)
+    selected.game_dir.mkdir(parents=True, exist_ok=True)
+    save_instance_config(paths, selected.instance_id, updated)
+    return updated
+
+
+def list_instance_infos(paths: RuntimePaths) -> list[InstanceInfo]:
+    """Discover instances and classify metadata without failing the whole list."""
+
+    root = paths.instances_root
+    discovered: dict[str, InstanceInfo] = {}
+    if root.is_dir():
+        try:
+            entries = sorted((entry for entry in root.iterdir() if entry.is_dir()), key=lambda item: item.name)
+        except OSError as exc:
+            raise LocalEnvironmentError(f"cannot read instances directory {root}: {exc}") from exc
+        for entry in entries:
+            metadata = entry / "instance.toml"
+            if not metadata.exists():
+                status = "bootstrap" if entry.name == DEFAULT_INSTANCE_ID else "uninitialized"
+                discovered[entry.name] = InstanceInfo(entry.name, entry, True, status=status)
+                continue
+            try:
+                config = load_instance_config(metadata)
+            except ConfigurationError:
+                discovered[entry.name] = InstanceInfo(entry.name, entry, True, status="invalid")
+            else:
+                discovered[entry.name] = InstanceInfo(
+                    entry.name,
+                    entry,
+                    True,
+                    status="configured",
+                    name=config.name,
+                    minecraft_version=config.minecraft_version,
+                )
+    default_path = root / DEFAULT_INSTANCE_ID
+    discovered.setdefault(
+        DEFAULT_INSTANCE_ID,
+        InstanceInfo(DEFAULT_INSTANCE_ID, default_path, default_path.is_dir(), status="bootstrap"),
+    )
+    return [discovered[key] for key in sorted(discovered)]

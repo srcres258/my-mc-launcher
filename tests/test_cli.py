@@ -46,8 +46,8 @@ def stub_adapter(monkeypatch):
             self.calls.append(("local_versions", paths))
             return self.versions
 
-        def launch(self, paths, spec):
-            self.calls.append(("launch", paths, spec))
+        def launch(self, paths, spec, instance=None):
+            self.calls.append(("launch", paths, spec, instance))
             return self.launch_result
 
     instance = StubAdapter()
@@ -179,6 +179,47 @@ def test_run_resolves_config_and_cli_overrides(isolated_env, stub_adapter):
     log_text = paths.log_file.read_text(encoding="utf-8")
     assert "ConfigAccount" not in log_text
     assert "-Xmx2G" not in log_text
+
+
+def test_instance_create_configure_and_launch_use_instance_paths(
+    isolated_env, stub_adapter, capsys
+):
+    assert cli.main(
+        ["instance", "create", "survival", "--minecraft-version", "1.21.1"]
+    ) == 0
+    assert (isolated_env / "data/my-mc-launcher/instances/survival/game").is_dir()
+
+    assert cli.main(
+        ["instance", "configure", "survival", "--jvm-arg=-Xmx2G"]
+    ) == 0
+    assert cli.main(
+        ["instance", "configure", "survival", "--clear-jvm-args"]
+    ) == 0
+    assert cli.main(["instance", "launch", "survival", "--dry"]) == 0
+    call = stub_adapter.calls[-1]
+    assert call[0] == "launch"
+    assert call[1].game_dir == (
+        isolated_env / "data/my-mc-launcher/instances/default/game"
+    )
+    assert call[3].game_dir == (
+        isolated_env / "data/my-mc-launcher/instances/survival/game"
+    )
+    assert call[2].version == "1.21.1"
+    assert call[2].jvm_args == ()
+    capsys.readouterr()
+
+
+def test_run_remains_default_compatibility_entry_point(
+    isolated_env, stub_adapter
+):
+    assert cli.main(["run", "1.21.1", "--dry"]) == 0
+    call = stub_adapter.calls[-1]
+    assert call[0] == "launch"
+    assert len(call) == 4
+    assert call[3] is None
+    assert call[1].game_dir == (
+        isolated_env / "data/my-mc-launcher/instances/default/game"
+    )
 
 
 def test_global_option_is_also_accepted_after_leaf_command(

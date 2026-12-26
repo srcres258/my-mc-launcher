@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .errors import BackendError, ConfigurationError, ProtocolError
-from .models import Account, InstalledVersion, LaunchSpec, RuntimePaths
+from .models import Account, InstalledVersion, InstancePaths, LaunchSpec, RuntimePaths
 
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -105,7 +105,10 @@ def _base_argv(executable: str, paths: RuntimePaths) -> list[str]:
 
 
 def build_launch_argv(
-    executable: str, paths: RuntimePaths, spec: LaunchSpec
+    executable: str,
+    paths: RuntimePaths,
+    spec: LaunchSpec,
+    instance: InstancePaths | None = None,
 ) -> list[str]:
     """Build a PortableMC v5 argument vector for a vanilla launch."""
 
@@ -116,13 +119,14 @@ def build_launch_argv(
     if spec.jvm is not None and spec.jvm_policy is not None:
         raise ConfigurationError("--jvm and --jvm-policy are mutually exclusive")
 
+    selected_game_dir = instance.game_dir if instance is not None else paths.game_dir
     argv = _base_argv(executable, paths)
     argv.extend(
         [
             "start",
             spec.version,
             "--mc-dir",
-            str(paths.game_dir),
+            str(selected_game_dir),
             "--bin-dir",
             str(paths.natives_dir),
         ]
@@ -259,7 +263,12 @@ class PortableMCAdapter:
             )
         return parse_auth_list_machine(result.stdout or "")
 
-    def launch(self, paths: RuntimePaths, spec: LaunchSpec) -> int:
+    def launch(
+        self,
+        paths: RuntimePaths,
+        spec: LaunchSpec,
+        instance: InstancePaths | None = None,
+    ) -> int:
         self.ensure_version()
-        argv = build_launch_argv(self.executable, paths, spec)
+        argv = build_launch_argv(self.executable, paths, spec, instance)
         return self._run_interactive(argv)

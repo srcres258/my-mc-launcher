@@ -21,12 +21,28 @@ class InstalledVersion:
 
 
 @dataclass(frozen=True)
+class InstanceConfig:
+    """Non-secret configuration persisted for one launcher instance."""
+
+    minecraft_version: str
+    name: str | None = None
+    account: str | None = None
+    jvm: Path | None = None
+    jvm_policy: str | None = None
+    # None means inherit the global list; an empty tuple explicitly clears it.
+    jvm_args: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
 class InstanceInfo:
     """A launcher instance directory and its user-facing status."""
 
     instance_id: str
     path: Path
     exists: bool
+    status: str = "present"
+    name: str | None = None
+    minecraft_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -42,13 +58,12 @@ class LauncherConfig:
 
 @dataclass(frozen=True)
 class RuntimePaths:
-    """Runtime locations resolved for one launcher invocation."""
+    """Shared runtime locations resolved for one launcher invocation."""
 
     config_file: Path
     data_root: Path
     portablemc_main_dir: Path
-    instance_dir: Path
-    game_dir: Path
+    instances_root: Path
     cache_dir: Path
     natives_dir: Path
     state_dir: Path
@@ -56,8 +71,31 @@ class RuntimePaths:
     log_dir: Path
 
     @property
+    def default_instance_dir(self) -> Path:
+        return self.instances_root / "default"
+
+    # Compatibility properties for the Phase 1 bootstrap command and callers.
+    @property
+    def instance_dir(self) -> Path:
+        return self.default_instance_dir
+
+    @property
+    def game_dir(self) -> Path:
+        return self.default_instance_dir / "game"
+
+    @property
     def log_file(self) -> Path:
         return self.log_dir / "my-mc-launcher.log"
+
+
+@dataclass(frozen=True)
+class InstancePaths:
+    """Paths owned by one stable launcher instance ID."""
+
+    instance_id: str
+    instance_dir: Path
+    metadata_file: Path
+    game_dir: Path
 
 
 @dataclass(frozen=True)
