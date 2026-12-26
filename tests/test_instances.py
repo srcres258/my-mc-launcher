@@ -157,7 +157,7 @@ def test_default_cannot_be_created(tmp_path):
         create_instance(runtime_paths(tmp_path), "default", minecraft_version="1.21.1")
 
 
-def test_schema_v1_vanilla_and_schema_v2_fabric_metadata_are_supported(tmp_path):
+def test_schema_v1_vanilla_and_schema_v2_loader_metadata_are_supported(tmp_path):
     paths = runtime_paths(tmp_path)
     create_instance(paths, "vanilla", minecraft_version="1.21.1")
     vanilla_path = instance_paths(paths, "vanilla").metadata_file
@@ -189,6 +189,27 @@ def test_schema_v1_vanilla_and_schema_v2_fabric_metadata_are_supported(tmp_path)
     assert updated.loader is not None
     assert updated.loader.version == "0.16.9"
 
+    for loader_id, version in (
+        ("forge", "1.21.4-54.0.12"),
+        ("neoforge", "21.1.137"),
+        ("forge", "stable"),
+        ("neoforge", "unstable"),
+    ):
+        instance_dir = paths.instances_root / f"{loader_id}_{version.replace('.', '_')}"
+        instance_dir.mkdir()
+        metadata_path = instance_dir / "instance.toml"
+        metadata_path.write_text(
+            "schema_version = 2\n"
+            'minecraft_version = "1.21.1"\n\n'
+            "[loader]\n"
+            f'id = "{loader_id}"\n'
+            f'version = "{version}"\n',
+            encoding="utf-8",
+        )
+        loaded = load_instance_config(metadata_path)
+        assert loaded is not None and loaded.loader is not None
+        assert (loaded.loader.id, loaded.loader.version) == (loader_id, version)
+
 
 @pytest.mark.parametrize(
     "metadata, match",
@@ -206,7 +227,17 @@ def test_schema_v1_vanilla_and_schema_v2_fabric_metadata_are_supported(tmp_path)
         (
             'schema_version = 2\nminecraft_version = "1.21.1"\n\n'
             '[loader]\nid = "fabric"\nversion = "bad:version"\n',
-            "invalid Fabric loader version",
+            "invalid fabric loader version",
+        ),
+        (
+            'schema_version = 2\nminecraft_version = "1.21.1"\n\n'
+            '[loader]\nid = "fabric"\nversion = "stable"\n',
+            "invalid fabric loader version",
+        ),
+        (
+            'schema_version = 2\nminecraft_version = "1.21.1"\n\n'
+            '[loader]\nid = "neoforge"\nversion = "bad:version"\n',
+            "invalid neoforge loader version",
         ),
     ],
 )

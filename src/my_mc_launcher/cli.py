@@ -202,7 +202,8 @@ def build_parser() -> argparse.ArgumentParser:
         dest="modpack_command", required=True
     )
     modpack_install_parser = modpack_sub.add_parser(
-        "install", help="install a Fabric Modrinth .mrpack into a new instance"
+        "install",
+        help="install a Fabric/Forge/NeoForge Modrinth .mrpack into a new instance",
     )
     _add_runtime_options(modpack_install_parser, suppress_default=True)
     modpack_install_parser.add_argument("path", metavar="PATH", type=Path)
@@ -479,7 +480,7 @@ def _handle_instance(
                 instance=instance_config,
             )
             loader_label = (
-                f" with Fabric {spec.loader.version}"
+                f" with {spec.loader.id} {spec.loader.version}"
                 if spec.loader is not None
                 else ""
             )

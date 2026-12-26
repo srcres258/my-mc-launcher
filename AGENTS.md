@@ -9,9 +9,12 @@ stable instance IDs, schema-versioned metadata, create/configure/list/launch,
 per-instance game directories, shared PortableMC resources, and the legacy
 `run VERSION` compatibility entry point.  Phase 2B guarded instance deletion,
 per-instance concurrency locking, and read-only diagnostics are implemented and
-user-accepted. Phase 2 and Phase 3 are closed; Phase 3 includes Fabric-only
+user-accepted. Phase 2 and Phase 3 are closed; Phase 3 delivered Fabric
 loader metadata, PortableMC selector support, staged Modrinth `.mrpack`
-imports, progress output, and user-assisted Fabric launch acceptance.
+imports, progress output, and user-assisted Fabric launch acceptance. Phase 4A
+is in progress to add Forge and NeoForge through the same Modrinth import and
+PortableMC adapter paths; modpack install remains the only current way to
+create a modded instance.
 
 ## Stack
 
@@ -27,8 +30,8 @@ imports, progress output, and user-assisted Fabric launch acceptance.
 - Keep every PortableMC command, loader selector, and machine-output parser in
   the backend adapter. Do not spread PortableMC flags across CLI commands.
 - Do not reimplement Microsoft OAuth, Minecraft authentication, installation,
-  loader installation, or JVM launching. Loader installation (currently
-  Fabric) must be delegated to PortableMC.
+  loader installation, or JVM launching. Fabric, Forge, and NeoForge loader
+  installation must be delegated to PortableMC.
 - Keep `version list` backed by PortableMC's machine-readable local search and
   keep `instance list` based on launcher-owned instance directories; both must
   show resolved paths so data-root mismatches are diagnosable.
@@ -50,7 +53,7 @@ imports, progress output, and user-assisted Fabric launch acceptance.
 - [Architecture](docs/architecture.md): module boundaries, path layout,
   PortableMC v5 integration, error handling, packaging, and risks.
 - [Roadmap](docs/roadmap.md): phase gates, MVP task order, and validation plan.
-- [Loader Expansion](docs/loader-expansion.md): planned Forge/NeoForge design,
+- [Loader Expansion](docs/loader-expansion.md): Forge/NeoForge design,
   modpack-only creation boundary, and future manual-creation seam.
 
 ## Verification requirements
@@ -67,8 +70,9 @@ The reserved `default` instance remains the compatibility path at
 `instances/default/`.  The instance manager must reuse the existing PortableMC
 adapter and resolve each stable instance ID to its own game directory; it must
 not duplicate launch logic or use a Minecraft version as instance identity.
-Current loader support is Fabric-only with Modrinth `.mrpack`; `modpack install`
-must reject existing target instances, use staging plus hash verification, and
-never extract unsafe paths. Any loader expansion must preserve this staging,
-locking, and adapter-boundary model. Keep `LaunchSpec` and path data small and
+Current loader support includes Fabric, Forge, and NeoForge through Modrinth
+`.mrpack`; `modpack install` must reject existing target instances, use staging
+plus hash verification, and never extract unsafe paths. It remains the only
+current modded-instance creation path; future manual creation should reuse the
+same loader metadata and adapter. Keep `LaunchSpec` and path data small and
 concrete; do not add a plugin/backend framework or UI.

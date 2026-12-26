@@ -142,16 +142,30 @@ def test_build_launch_argv_has_canonical_v5_options(tmp_path):
     ]
 
 
-def test_build_version_selector_supports_fabric_only():
+def test_build_version_selector_supports_fabric_forge_and_neoforge():
     assert build_version_selector(
         "1.21.1", LoaderConfig("fabric", "0.16.9")
     ) == "fabric:1.21.1:0.16.9"
+    assert build_version_selector(
+        "1.21.4", LoaderConfig("forge", "1.21.4-54.0.12")
+    ) == "forge::1.21.4-54.0.12"
+    assert build_version_selector(
+        "1.21.1", LoaderConfig("neoforge", "21.1.137")
+    ) == "neoforge::21.1.137"
+    assert build_version_selector(
+        "1.21.1", LoaderConfig("forge", "stable")
+    ) == "forge:1.21.1:stable"
+    assert build_version_selector(
+        "1.21.1", LoaderConfig("neoforge", "unstable")
+    ) == "neoforge:1.21.1:unstable"
     assert build_version_selector("1.21.1", None) == "1.21.1"
 
     with pytest.raises(ConfigurationError, match="unsupported loader"):
         build_version_selector("1.21.1", LoaderConfig("quilt", "0.27.0"))
-    with pytest.raises(ConfigurationError, match="invalid Fabric"):
-        build_version_selector("1.21.1", LoaderConfig("fabric", "bad:version"))
+    with pytest.raises(ConfigurationError, match="invalid fabric"):
+        build_version_selector("1.21.1", LoaderConfig("fabric", "stable"))
+    with pytest.raises(ConfigurationError, match="invalid neoforge"):
+        build_version_selector("1.21.1", LoaderConfig("neoforge", "bad:version"))
 
 
 def test_build_launch_argv_uses_fabric_selector(tmp_path):

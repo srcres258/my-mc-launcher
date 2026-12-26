@@ -104,15 +104,20 @@ def _validate_minecraft_version(value: str) -> str:
     return version
 
 
-def _validate_loader_version(value: str) -> str:
+def _validate_loader_version(loader_id: str, value: str) -> str:
     version = value.strip()
     if (
         not version
         or version.startswith("-")
         or ":" in version
-        or any(character.isspace() for character in version)
+        or any(character.isspace() or ord(character) < 32 for character in version)
     ):
-        raise ConfigurationError(f"invalid Fabric loader version: {value!r}")
+        raise ConfigurationError(f"invalid {loader_id} loader version: {value!r}")
+    if version in {"stable", "unstable"} and loader_id not in {
+        "forge",
+        "neoforge",
+    }:
+        raise ConfigurationError(f"invalid {loader_id} loader version: {value!r}")
     return version
 
 
@@ -134,15 +139,21 @@ def _parse_loader(
             f"unknown loader key(s) in {source}: {', '.join(unknown)}"
         )
     loader_id = raw_loader.get("id")
-    if loader_id != "fabric":
+    if not isinstance(loader_id, str) or loader_id not in {
+        "fabric",
+        "forge",
+        "neoforge",
+    }:
         raise ConfigurationError(
-            f"unsupported loader in {source}: {loader_id!r}; expected 'fabric'"
+            f"unsupported loader in {source}: {loader_id!r}; "
+            "expected 'fabric', 'forge', or 'neoforge'"
         )
     loader_version = raw_loader.get("version")
     if not isinstance(loader_version, str):
         raise ConfigurationError(f"loader.version must be a string in {source}")
     return LoaderConfig(
-        id="fabric", version=_validate_loader_version(loader_version)
+        id=loader_id,
+        version=_validate_loader_version(loader_id, loader_version),
     )
 
 

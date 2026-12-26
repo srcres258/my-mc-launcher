@@ -69,8 +69,8 @@ version = "1.21.4-54.0.12"
 | Loader | Accepted metadata values | PortableMC selector |
 | --- | --- | --- |
 | `fabric` | exact loader version | `fabric:<game-version>:<loader-version>` |
-| `forge` | exact value accepted by PortableMC or `stable`/`unstable` | exact: `forge::<full-loader-version>`; selector: `forge:<game-version>:<selector>` |
-| `neoforge` | exact value accepted by PortableMC or `stable`/`unstable` | exact: `neoforge::<full-loader-version>`; selector: `neoforge:<game-version>:<selector>` |
+| `forge` | exact loader version (PortableMC's example is game-prefixed) or `stable`/`unstable` | exact: `forge::<loader-version>`; selector: `forge:<game-version>:<selector>` |
+| `neoforge` | exact dependency value or `stable`/`unstable` | exact: `neoforge::<loader-version>`; selector: `neoforge:<game-version>:<selector>` |
 
 Forge and NeoForge accept exact versions plus PortableMC's `stable`/`unstable`
 selectors. Modpack import always writes an exact dependency version; it never
@@ -78,10 +78,12 @@ imports a `stable`/`unstable` shortcut. Fabric remains exact-only to preserve
 the existing Phase 3 contract.
 
 All selector construction remains inside `portablemc.py`; CLI, instance
-metadata, and `.mrpack` code never concatenate backend selector strings. The
-exact Forge/NeoForge string shape must be confirmed against pinned PortableMC
-5.0.3 and real manifests before release; the adapter must reject malformed or
-unsupported values rather than guessing.
+metadata, and `.mrpack` code never concatenate backend selector strings.
+PortableMC 5.0.3 help confirms these selector forms. The supplied real
+NeoForge pack uses dependency value `21.1.137`, so the exact selector is
+`neoforge::21.1.137`; PortableMC documents a game-prefixed exact Forge example
+such as `1.21.4-54.0.12`. The adapter preserves the exact manifest/metadata
+value and rejects malformed or unsupported values rather than guessing.
 
 ## Modpack manifest handling
 
@@ -129,9 +131,10 @@ the existing format:
 
 ## Open verification items
 
-- Confirm the exact Forge/NeoForge dependency key and version string format used
-  by Modrinth `.mrpack` archives in practice.
-- Confirm the exact full-version selector expectations of PortableMC 5.0.3 for
-  Forge and NeoForge, including whether any version normalization is required.
+- A real NeoForge `.mrpack` confirms `dependencies.neoforge = "21.1.137"`;
+  verify Forge `dependencies.forge` with a real pack during acceptance.
+- PortableMC 5.0.3 help confirms exact selector syntax; verify actual loader
+  installation with dry-run and graphical acceptance, with no version
+  normalization currently planned.
 - Confirm Java/runtime requirements for the selected Forge and NeoForge versions;
   PortableMC remains responsible for discovery and installer processors.

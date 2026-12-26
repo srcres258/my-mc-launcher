@@ -116,15 +116,25 @@ def build_version_selector(minecraft_version: str, loader: LoaderConfig | None) 
 
     if loader is None:
         return minecraft_version
-    if loader.id != "fabric":
+    if loader.id not in {"fabric", "forge", "neoforge"}:
         raise ConfigurationError(f"unsupported loader: {loader.id!r}")
     if (
         not loader.version
+        or loader.version.startswith("-")
         or ":" in loader.version
-        or any(character.isspace() for character in loader.version)
+        or any(
+            character.isspace() or ord(character) < 32
+            for character in loader.version
+        )
     ):
-        raise ConfigurationError("invalid Fabric loader version")
-    return f"fabric:{minecraft_version}:{loader.version}"
+        raise ConfigurationError(f"invalid {loader.id} loader version")
+    if loader.id == "fabric":
+        if loader.version in {"stable", "unstable"}:
+            raise ConfigurationError("invalid fabric loader version")
+        return f"fabric:{minecraft_version}:{loader.version}"
+    if loader.version in {"stable", "unstable"}:
+        return f"{loader.id}:{minecraft_version}:{loader.version}"
+    return f"{loader.id}::{loader.version}"
 
 
 def build_launch_argv(
@@ -133,7 +143,7 @@ def build_launch_argv(
     spec: LaunchSpec,
     instance: InstancePaths | None = None,
 ) -> list[str]:
-    """Build a PortableMC v5 argument vector for a vanilla or Fabric launch."""
+    """Build a PortableMC v5 argument vector for vanilla or modded launch."""
 
     if not spec.version.strip() or spec.version.startswith("-"):
         raise ConfigurationError("invalid Minecraft version")

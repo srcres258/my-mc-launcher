@@ -203,17 +203,20 @@ ID is the directory name and cannot be changed; instance paths are always
 remains a compatibility alias using `default/game/` without implicitly writing
 metadata. Downloads, credentials, and caches are shared as in Phase 1.
 
-### Phase 3 loader and modpack design
+### Phase 3 and Phase 4A loader and modpack design
 
-The loader metadata model, Fabric selector, read-only `.mrpack` reader, staged
-import flow, and progress reporting are implemented and user-accepted. Vanilla
-instances remain valid with
-schema version 1 metadata. Loader-bearing
-instances use schema version 2 and an optional typed `[loader]` table with
-`id = "fabric"` and an exact loader version. The adapter maps that model to
-PortableMC's documented v5 colon selector `fabric:<game-version>[:<loader-version>]`;
-CLI and modpack code never assemble that backend string directly. Fabric is the
-only loader implemented or accepted in the initial Phase 3 MVP.
+Phase 3's Fabric selector, read-only `.mrpack` reader, staged import flow, and
+progress reporting are implemented and user-accepted. Phase 4A expands loader
+metadata and Modrinth imports to Fabric, Forge, and NeoForge. Vanilla instances
+remain valid with schema version 1 metadata. Loader-bearing instances use
+schema version 2 and an optional typed `[loader]` table. The adapter alone maps
+that metadata to PortableMC selectors: Fabric uses
+`fabric:<game-version>:<loader-version>`; Forge and NeoForge use
+`forge::<exact-loader-version>` / `neoforge::<exact-loader-version>`, or the
+corresponding `<loader>:<game-version>:stable|unstable` selector. Modpack
+imports write exact versions; Forge/NeoForge metadata may also use the
+stable/unstable selectors. CLI and archive reader never assemble backend
+selector strings.
 
 The `.mrpack` importer is a separate policy/mechanism boundary. The `modpacks`
 module inspects only the Modrinth root manifest, validates manifest
@@ -296,9 +299,9 @@ future compatibility decision.
 - **Instance manager:** implemented create/list/configure/launch stable IDs;
   resolve an ID to `instances/<id>/`, a dedicated `--mc-dir`, and instance
   metadata while retaining `PortableMCAdapter`.
-- **Loader support:** Current support validates typed Fabric metadata and maps
-  it to PortableMC's v5 `fabric:` selector; other loaders remain candidates for
-  a later loader-expansion phase.
+- **Loader support:** Phase 4A supports typed Fabric, Forge, and NeoForge
+  metadata through the same PortableMC adapter. Future loaders require an
+  explicit design and acceptance rather than a plugin framework.
 - **Mod/modpack management:** Phase 3 imports safe Modrinth `.mrpack` archives
   into staged instance directories before calling the same launch adapter; do
   not fold archive policy or provider APIs into the adapter.

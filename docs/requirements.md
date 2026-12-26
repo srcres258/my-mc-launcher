@@ -35,7 +35,7 @@ are complete and user-accepted:
 | `my-mc-launcher instance configure ID` | Modify supported instance metadata fields. |
 | `my-mc-launcher instance launch ID` | Install if necessary and launch the selected instance. |
 | `my-mc-launcher instance delete ID --yes` | Delete a managed non-default instance after explicit confirmation. |
-| `my-mc-launcher modpack install PATH --instance ID` | Import a Fabric Modrinth `.mrpack` into a new managed instance without overwriting an existing instance. |
+| `my-mc-launcher modpack install PATH --instance ID` | Import a Fabric, Forge, or NeoForge Modrinth `.mrpack` into a new managed instance without overwriting an existing instance. |
 
 `run` shall additionally support: an optional authenticated account selector,
 a Java executable override, a JVM-selection policy, repeated JVM arguments,
@@ -104,10 +104,11 @@ cleanup.
 Lifecycle operations that mutate or launch an instance use a non-blocking
 per-instance lock under XDG state; different instances may operate in parallel.
 
-### 2.4 Phase 3 loader and modpack requirements
+### 2.4 Phase 3 and Phase 4A loader/modpack requirements
 
-Phase 3 initially supports Fabric only and accepts only regular files whose
-names end in the lowercase `.mrpack` suffix. The command is:
+Phase 3 initially supported Fabric only. Phase 4A expands the same workflow to
+Forge and NeoForge; all three accept only regular files whose names end in the
+lowercase `.mrpack` suffix. The command is:
 
 ```text
 my-mc-launcher modpack install PATH --instance ID [--include-optional]
@@ -115,9 +116,11 @@ my-mc-launcher modpack install PATH --instance ID [--include-optional]
 
 `--instance ID` is required, must use the stable instance-ID grammar, and
 must name a target that does not already exist. Existing instances and files
-are never overwritten by the import operation. CurseForge archives, provider
-APIs, updates, rollback, dependency resolution, and loaders other than Fabric
-are outside this MVP.
+are never overwritten by the import operation. Modpack installation remains
+the only current creation path for modded instances; future manual creation
+must reuse the same loader metadata and adapter path. CurseForge archives,
+provider APIs, updates, rollback, dependency resolution, and loaders other than
+Fabric, Forge, and NeoForge remain out of scope.
 
 Imported instances use schema version 2 when loader metadata is present:
 
@@ -131,10 +134,14 @@ version = "0.16.9"
 ```
 
 Schema version 1 vanilla metadata remains readable. The importer requires a
-root `modrinth.index.json`, exact `dependencies.minecraft` and
-`dependencies.fabric-loader` values, and rejects unsupported or conflicting
-loader declarations. The backend adapter, not the CLI or archive reader,
-constructs PortableMC's selector `fabric:<minecraft-version>:<loader-version>`.
+root `modrinth.index.json`, exact `dependencies.minecraft`, and exactly one
+supported loader dependency:
+`fabric-loader`, `forge`, or `neoforge`. Unsupported or conflicting loader
+declarations are rejected. Modpack imports always store exact loader versions.
+The backend adapter alone constructs PortableMC selectors: Fabric uses
+`fabric:<game-version>:<loader-version>`; Forge and NeoForge use
+`<loader>::<exact-loader-version>` or
+`<loader>:<game-version>:stable|unstable` for manual metadata.
 
 Only client files are selected. `env.client = "unsupported"` is skipped, and
 `env.client = "optional"` is skipped by default; an explicit
@@ -235,13 +242,14 @@ met:
 Items 4--6 require user participation and are not considered passed until
 actually observed.  They cannot be satisfied by mocks alone.
 
-### 6.1 Phase 3 acceptance criteria
+### 6.1 Phase 3/4A acceptance criteria
 
-1. Synthetic `.mrpack` fixtures cover valid Fabric metadata, optional client
+1. Synthetic `.mrpack` fixtures cover valid Fabric, Forge, and NeoForge
+   metadata, optional client
    files, malformed manifests, unsafe paths, unsupported loaders, and hash
    failures without containing real credentials or authorization URLs.
-2. PortableMC argv tests prove that typed Fabric metadata becomes the expected
-   `fabric:<game-version>:<loader-version>` selector in the adapter only.
+2. PortableMC argv tests prove that typed loader metadata becomes the exact
+   Fabric, Forge, or NeoForge selector in the adapter only.
 3. Import rejects a pre-existing target instance and leaves it byte-for-byte
    untouched.
 4. Successful import verifies downloads, applies overrides in documented order,

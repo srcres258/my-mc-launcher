@@ -246,13 +246,15 @@ Phase 3 is complete and user-accepted. Fabric loader metadata, staged Modrinth
 validation, progress output, and user-assisted Fabric dry-run plus graphical
 launch/world entry have been validated.
 
-## Phase 4A — Forge and NeoForge loader expansion — planned
+## Phase 4A — Forge and NeoForge loader expansion — in progress
 
-Before the broad Phase 4 content/UX scope, extend the existing Modrinth
-`.mrpack` workflow with Forge and NeoForge support while keeping PortableMC as
-the loader installation mechanism. Current modded-instance creation remains
-limited to `modpack install`; the design reserves a source-agnostic loader
-metadata seam for future manual instance creation and manual mod addition.
+Extend the existing Modrinth `.mrpack` workflow with Forge and NeoForge
+support while keeping PortableMC as the loader installation mechanism. Current
+modded-instance creation remains limited to `modpack install`; the design
+reserves a source-agnostic loader metadata seam for future manual instance
+creation and manual mod addition. The supplied NeoForge pack confirms the
+manifest key `dependencies.neoforge` and exact value `21.1.137`; user-assisted
+real Forge and NeoForge launch acceptance remains pending.
 
 See [loader-expansion.md](loader-expansion.md) for the compact design,
 version/selector policy, safety boundaries, and acceptance sequence.

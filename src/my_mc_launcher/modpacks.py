@@ -33,6 +33,12 @@ _HASH_LENGTHS = {"sha1": 40, "sha512": 128}
 _MANIFEST_NAME = "modrinth.index.json"
 _OVERRIDE_PREFIXES = ("overrides/", "client-overrides/")
 _EXACT_VERSION_FORBIDDEN = frozenset(":<>=~*|^")
+_LOADER_DEPENDENCIES = {
+    "fabric-loader": "fabric",
+    "forge": "forge",
+    "neoforge": "neoforge",
+}
+_UNSUPPORTED_LOADER_DEPENDENCIES = ("quilt-loader", "quilt")
 UrlOpener = Callable[..., Any]
 ProgressReporter = Callable[[str], None]
 
@@ -47,7 +53,10 @@ def _validate_exact_version(value: Any, field: str) -> str:
     version = _require_string(value, field)
     if (
         version.startswith("-")
-        or any(character.isspace() for character in version)
+        or any(
+            character.isspace() or ord(character) < 32 or ord(character) == 127
+            for character in version
+        )
         or any(character in _EXACT_VERSION_FORBIDDEN for character in version)
     ):
         raise ConfigurationError(f"{field} must be an exact version")
@@ -208,7 +217,7 @@ def _collect_override_entries(
 
 
 def read_mrpack(path: Path, *, include_optional: bool = False) -> ModpackManifest:
-    """Read and validate a Fabric-only Modrinth ``.mrpack`` archive."""
+    """Read and validate a Fabric, Forge, or NeoForge Modrinth pack."""
 
     path = Path(path).expanduser()
     if path.suffix != ".mrpack":
@@ -243,6 +252,8 @@ def read_mrpack(path: Path, *, include_optional: bool = False) -> ModpackManifes
         raise ConfigurationError("modrinth.index.json must contain an object")
     if manifest.get("formatVersion") != 1:
         raise ConfigurationError("unsupported Modrinth manifest formatVersion")
+    if "game" in manifest and manifest["game"] != "minecraft":
+        raise ConfigurationError("manifest.game must be 'minecraft'")
     name = _require_string(manifest.get("name"), "manifest.name")
     version_id = _require_string(manifest.get("versionId"), "manifest.versionId")
     dependencies = manifest.get("dependencies")
@@ -251,24 +262,40 @@ def read_mrpack(path: Path, *, include_optional: bool = False) -> ModpackManifes
     minecraft_version = _validate_exact_version(
         dependencies.get("minecraft"), "dependencies.minecraft"
     )
-    fabric_loader_version = _validate_exact_version(
-        dependencies.get("fabric-loader"), "dependencies.fabric-loader"
-    )
-    conflicting = sorted(
-        key
-        for key in ("forge", "neoforge", "quilt-loader", "quilt")
+    declared_loaders = [
+        (key, loader_id)
+        for key, loader_id in _LOADER_DEPENDENCIES.items()
         if key in dependencies
+    ]
+    unsupported = sorted(
+        key for key in _UNSUPPORTED_LOADER_DEPENDENCIES if key in dependencies
     )
-    if conflicting:
+    if unsupported:
         raise ConfigurationError(
-            f"conflicting unsupported loader dependency: {', '.join(conflicting)}"
+            f"unsupported loader dependency: {', '.join(unsupported)}"
+        )
+    if len(declared_loaders) != 1:
+        if len(declared_loaders) > 1:
+            keys = ", ".join(key for key, _ in declared_loaders)
+            raise ConfigurationError(f"conflicting loader dependencies: {keys}")
+        raise ConfigurationError(
+            "manifest.dependencies must include exactly one of "
+            "fabric-loader, forge, or neoforge"
+        )
+    dependency_key, loader_id = declared_loaders[0]
+    loader_version = _validate_exact_version(
+        dependencies[dependency_key], f"dependencies.{dependency_key}"
+    )
+    if loader_version in {"stable", "unstable"}:
+        raise ConfigurationError(
+            f"dependencies.{dependency_key} must be an exact version"
         )
 
     return ModpackManifest(
         name=name,
         version_id=version_id,
         minecraft_version=minecraft_version,
-        fabric_loader_version=fabric_loader_version,
+        loader=LoaderConfig(loader_id, loader_version),
         files=_parse_manifest_files(
             manifest.get("files"), include_optional=include_optional
         ),
@@ -402,7 +429,7 @@ def install_modpack(
     opener: UrlOpener = urllib.request.urlopen,
     progress: ProgressReporter | None = None,
 ) -> str:
-    """Install a validated Fabric modpack into a new managed instance."""
+    """Install a validated modpack into a new managed instance."""
 
     selected = instance_paths(paths, instance_id)
     with instance_lock(paths, selected.instance_id):
@@ -412,8 +439,9 @@ def install_modpack(
         report(f"Inspecting modpack archive: {Path(archive_path).name!r}")
         manifest = read_mrpack(archive_path, include_optional=include_optional)
         report(
-            f"Validated {manifest.minecraft_version} with Fabric loader "
-            f"{manifest.fabric_loader_version}; {len(manifest.files)} client file(s) selected"
+            f"Validated {manifest.minecraft_version} with {manifest.loader.id} "
+            f"loader {manifest.loader.version}; "
+            f"{len(manifest.files)} client file(s) selected"
         )
         paths.instances_root.mkdir(parents=True, exist_ok=True)
         staging = paths.instances_root / (
@@ -448,13 +476,13 @@ def install_modpack(
                     game_root,
                     report,
                 )
-            report("Writing Fabric instance metadata")
+            report(f"Writing {manifest.loader.id} instance metadata")
             write_instance_config(
                 staging / "instance.toml",
                 InstanceConfig(
                     minecraft_version=manifest.minecraft_version,
                     name=manifest.name,
-                    loader=LoaderConfig("fabric", manifest.fabric_loader_version),
+                    loader=manifest.loader,
                 ),
             )
             report("Finalizing staged instance")

@@ -106,7 +106,8 @@ def test_read_mrpack_validates_fabric_manifest_and_overrides(tmp_path):
 
     assert manifest.name == "Synthetic Fabric Pack"
     assert manifest.minecraft_version == "1.21.1"
-    assert manifest.fabric_loader_version == "0.16.9"
+    assert manifest.loader.id == "fabric"
+    assert manifest.loader.version == "0.16.9"
     assert [item.path.as_posix() for item in manifest.files] == ["mods/example.jar"]
     assert [item.path.as_posix() for item in manifest.overrides] == [
         "config/example.txt"
@@ -120,6 +121,30 @@ def test_read_mrpack_validates_fabric_manifest_and_overrides(tmp_path):
         "mods/example.jar",
         "mods/optional.jar",
     ]
+
+
+@pytest.mark.parametrize(
+    ("dependency_key", "loader_id", "loader_version"),
+    [
+        ("forge", "forge", "1.21.4-54.0.12"),
+        ("neoforge", "neoforge", "21.1.137"),
+    ],
+)
+def test_read_mrpack_supports_forge_and_neoforge_dependencies(
+    tmp_path, dependency_key, loader_id, loader_version
+):
+    pack = tmp_path / f"{loader_id}.mrpack"
+    manifest_data = _manifest(
+        dependencies={"minecraft": "1.21.1", dependency_key: loader_version}
+    )
+    manifest_data["game"] = "minecraft"
+    _write_pack(pack, manifest_data)
+
+    manifest = read_mrpack(pack)
+
+    assert manifest.minecraft_version == "1.21.1"
+    assert manifest.loader.id == loader_id
+    assert manifest.loader.version == loader_version
 
 
 def test_read_mrpack_rejects_unsafe_or_untrusted_manifest_data(tmp_path):
@@ -153,7 +178,7 @@ def test_read_mrpack_rejects_unsafe_or_untrusted_manifest_data(tmp_path):
         (
             "unsupported loader",
             _manifest(dependencies={"minecraft": "1.21.1", "quilt-loader": "0.27.0"}),
-            "fabric-loader",
+            "unsupported loader dependency",
         ),
         (
             "non-exact loader",
@@ -161,6 +186,29 @@ def test_read_mrpack_rejects_unsafe_or_untrusted_manifest_data(tmp_path):
                 dependencies={"minecraft": "1.21.1", "fabric-loader": ">=0.16.0"}
             ),
             "exact version",
+        ),
+        (
+            "loader selector in manifest",
+            _manifest(
+                dependencies={"minecraft": "1.21.1", "neoforge": "stable"}
+            ),
+            "must be an exact version",
+        ),
+        (
+            "conflicting loaders",
+            _manifest(
+                dependencies={
+                    "minecraft": "1.21.1",
+                    "forge": "54.0.12",
+                    "neoforge": "21.1.137",
+                }
+            ),
+            "conflicting loader dependencies",
+        ),
+        (
+            "missing loader",
+            _manifest(dependencies={"minecraft": "1.21.1"}),
+            "exactly one",
         ),
     ]
     for name, manifest, match in cases:
@@ -231,12 +279,40 @@ def test_install_modpack_stages_downloads_overrides_and_loader_metadata(tmp_path
     assert config is not None
     assert config.name == "Synthetic Fabric Pack"
     assert config.loader is not None
+    assert config.loader.id == "fabric"
     assert config.loader.version == "0.16.9"
     assert calls == [("https://cdn.example.test/example.jar", 60)]
     assert any("Downloading client file 1/1" in message for message in progress)
     assert any("Verifying SHA-1/SHA-512" in message for message in progress)
+    assert any("Writing fabric instance metadata" in message for message in progress)
     assert any("Finalizing staged instance" in message for message in progress)
     assert list(paths.instances_root.glob(".fabric_pack.mrpack.tmp-*")) == []
+
+
+def test_install_modpack_writes_neoforge_metadata_and_loader_progress(tmp_path):
+    pack = tmp_path / "neoforge.mrpack"
+    _write_pack(
+        pack,
+        _manifest(
+            dependencies={"minecraft": "1.21.1", "neoforge": "21.1.137"},
+            files=[],
+        ),
+    )
+    paths = _runtime_paths(tmp_path)
+    progress = []
+
+    assert (
+        install_modpack(paths, pack, "neo_pack", progress=progress.append)
+        == "neo_pack"
+    )
+    config = load_instance_config(instance_paths(paths, "neo_pack").metadata_file)
+    assert config is not None and config.loader is not None
+    assert (config.loader.id, config.loader.version) == ("neoforge", "21.1.137")
+    assert any(
+        "Validated 1.21.1 with neoforge loader 21.1.137" in item
+        for item in progress
+    )
+    assert "Writing neoforge instance metadata" in progress
 
 
 def test_install_modpack_rejects_existing_instance_without_overwriting(tmp_path):

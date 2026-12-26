@@ -47,12 +47,12 @@ class ModpackArchiveEntry:
 
 @dataclass(frozen=True)
 class ModpackManifest:
-    """Validated Modrinth index data for the supported Fabric MVP."""
+    """Validated Modrinth index data for a supported modded loader."""
 
     name: str
     version_id: str
     minecraft_version: str
-    fabric_loader_version: str
+    loader: LoaderConfig
     files: tuple[ModpackFile, ...]
     overrides: tuple[ModpackArchiveEntry, ...]
     client_overrides: tuple[ModpackArchiveEntry, ...]
