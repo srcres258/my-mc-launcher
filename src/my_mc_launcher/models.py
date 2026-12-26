@@ -1,7 +1,7 @@
 """Small, immutable data structures shared by the launcher layers."""
 
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,36 @@ class LoaderConfig:
 
     id: str
     version: str
+
+
+@dataclass(frozen=True)
+class ModpackFile:
+    """One selected client file declared by a Modrinth pack."""
+
+    path: PurePosixPath
+    hashes: tuple[tuple[str, str], ...]
+    downloads: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ModpackArchiveEntry:
+    """A safe relative entry from an archive override tree."""
+
+    path: PurePosixPath
+    directory: bool
+
+
+@dataclass(frozen=True)
+class ModpackManifest:
+    """Validated Modrinth index data for the supported Fabric MVP."""
+
+    name: str
+    version_id: str
+    minecraft_version: str
+    fabric_loader_version: str
+    files: tuple[ModpackFile, ...]
+    overrides: tuple[ModpackArchiveEntry, ...]
+    client_overrides: tuple[ModpackArchiveEntry, ...]
 
 
 @dataclass(frozen=True)

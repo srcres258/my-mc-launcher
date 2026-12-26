@@ -46,9 +46,10 @@ compatibility entry point for `default` and does not rewrite its metadata. Both 
 an accidentally changed XDG/configuration context.
 
 Phase 2 is complete. Phase 3 is in progress with Fabric as the only loader
-and Modrinth `.mrpack` as the only modpack format. Fabric loader metadata and
-PortableMC selector support are implemented; the next step is
-`modpack install PATH --instance ID` with staged, hash-verified installation.
+and Modrinth `.mrpack` as the only modpack format. Fabric loader metadata,
+PortableMC selector support, and read-only `.mrpack` validation are implemented;
+the next step is `modpack install PATH --instance ID` with staged, hash-verified
+installation.
 
 ## Configuration
 

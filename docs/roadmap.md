@@ -228,7 +228,7 @@ existing locations.
 ```text
 3.1 loader metadata models/parser and schema compatibility       [complete]
   -> 3.2 PortableMC Fabric selector and launch argv tests        [complete]
-  -> 3.3 synthetic .mrpack reader, safe paths, and hash verification
+  -> 3.3 synthetic .mrpack reader, safe paths, and hash verification [complete]
   -> 3.4 staged modpack installation and CLI
   -> 3.5 Nix/pytest validation and user-assisted Fabric acceptance
 ```

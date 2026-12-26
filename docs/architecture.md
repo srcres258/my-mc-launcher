@@ -202,8 +202,9 @@ metadata. Downloads, credentials, and caches are shared as in Phase 1.
 
 ### Phase 3 loader and modpack design
 
-The loader metadata model and Fabric selector are implemented; the archive
-importer described below is the next step. Vanilla instances remain valid with
+The loader metadata model, Fabric selector, and read-only `.mrpack` reader
+with safe path/hash validation are implemented; staged import described below
+is the next step. Vanilla instances remain valid with
 schema version 1 metadata. Loader-bearing
 instances use schema version 2 and an optional typed `[loader]` table with
 `id = "fabric"` and an exact loader version. The adapter maps that model to
