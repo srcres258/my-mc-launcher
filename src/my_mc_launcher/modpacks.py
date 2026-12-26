@@ -34,6 +34,7 @@ _MANIFEST_NAME = "modrinth.index.json"
 _OVERRIDE_PREFIXES = ("overrides/", "client-overrides/")
 _EXACT_VERSION_FORBIDDEN = frozenset(":<>=~*|^")
 UrlOpener = Callable[..., Any]
+ProgressReporter = Callable[[str], None]
 
 
 def _require_string(value: Any, field: str) -> str:
@@ -324,6 +325,7 @@ def _download_file(
     item: ModpackFile,
     destination: Path,
     opener: UrlOpener,
+    progress: ProgressReporter,
 ) -> None:
     last_error: Exception | None = None
     for url in item.downloads:
@@ -333,7 +335,9 @@ def _download_file(
         try:
             with opener(url, timeout=60) as response, temporary.open("xb") as output:
                 shutil.copyfileobj(response, output, length=1024 * 1024)
+            progress(f"Verifying SHA-1/SHA-512: {item.path.as_posix()}")
             verify_file_hashes(temporary, item.hashes)
+            progress(f"Downloaded and verified: {json.dumps(item.path.as_posix())}")
             temporary.replace(destination)
             return
         except (ConfigurationError, OSError, urllib.error.URLError) as exc:
@@ -352,11 +356,17 @@ def _copy_override_tree(
     prefix: str,
     entries: tuple[ModpackArchiveEntry, ...],
     game_root: Path,
+    progress: ProgressReporter,
 ) -> None:
     info_by_name = {info.filename: info for info in archive.infolist()}
-    for entry in sorted(
+    ordered = sorted(
         entries, key=lambda item: (not item.directory, item.path.as_posix())
-    ):
+    )
+    for index, entry in enumerate(ordered, start=1):
+        progress(
+            f"Applying {prefix.rstrip('/')} entry {index}/{len(ordered)}: "
+            f"{json.dumps(entry.path.as_posix())}"
+        )
         target = _staged_destination(game_root, entry.path)
         if entry.directory:
             target.mkdir(parents=True, exist_ok=True)
@@ -390,6 +400,7 @@ def install_modpack(
     *,
     include_optional: bool = False,
     opener: UrlOpener = urllib.request.urlopen,
+    progress: ProgressReporter | None = None,
 ) -> str:
     """Install a validated Fabric modpack into a new managed instance."""
 
@@ -397,7 +408,13 @@ def install_modpack(
     with instance_lock(paths, selected.instance_id):
         if selected.instance_dir.exists():
             raise ConfigurationError(f"instance already exists: {selected.instance_id}")
+        report = progress or (lambda message: None)
+        report(f"Inspecting modpack archive: {Path(archive_path).name!r}")
         manifest = read_mrpack(archive_path, include_optional=include_optional)
+        report(
+            f"Validated {manifest.minecraft_version} with Fabric loader "
+            f"{manifest.fabric_loader_version}; {len(manifest.files)} client file(s) selected"
+        )
         paths.instances_root.mkdir(parents=True, exist_ok=True)
         staging = paths.instances_root / (
             f".{selected.instance_id}.mrpack.tmp-{secrets.token_hex(8)}"
@@ -405,21 +422,33 @@ def install_modpack(
         try:
             game_root = staging / "game"
             game_root.mkdir(parents=True)
-            for item in manifest.files:
+            for index, item in enumerate(manifest.files, start=1):
+                report(
+                    f"Downloading client file {index}/{len(manifest.files)}: "
+                    f"{json.dumps(item.path.as_posix())}"
+                )
                 destination = _staged_destination(game_root, item.path)
                 if destination.exists():
                     raise ConfigurationError(
                         f"duplicate staged target path: {item.path}"
                     )
-                _download_file(item, destination, opener)
+                _download_file(item, destination, opener, report)
+            report(f"Applying {len(manifest.overrides)} overrides/ entry(ies)")
             with zipfile.ZipFile(archive_path, "r") as archive:
-                _copy_override_tree(archive, "overrides/", manifest.overrides, game_root)
+                _copy_override_tree(
+                    archive, "overrides/", manifest.overrides, game_root, report
+                )
+                report(
+                    f"Applying {len(manifest.client_overrides)} client-overrides/ entry(ies)"
+                )
                 _copy_override_tree(
                     archive,
                     "client-overrides/",
                     manifest.client_overrides,
                     game_root,
+                    report,
                 )
+            report("Writing Fabric instance metadata")
             write_instance_config(
                 staging / "instance.toml",
                 InstanceConfig(
@@ -428,6 +457,7 @@ def install_modpack(
                     loader=LoaderConfig("fabric", manifest.fabric_loader_version),
                 ),
             )
+            report("Finalizing staged instance")
             try:
                 staging.rename(selected.instance_dir)
             except FileExistsError as exc:
@@ -443,4 +473,5 @@ def install_modpack(
                     f"{staging}: {cleanup_error}"
                 ) from exc
             raise
+        report(f"Modpack installation complete: {selected.instance_id}")
     return selected.instance_id

@@ -213,12 +213,15 @@ def test_install_modpack_stages_downloads_overrides_and_loader_metadata(tmp_path
     )
     paths = _runtime_paths(tmp_path)
     calls = []
+    progress = []
 
     def opener(url, *, timeout):
         calls.append((url, timeout))
         return _Response(payload)
 
-    assert install_modpack(paths, pack, "fabric_pack", opener=opener) == "fabric_pack"
+    assert install_modpack(
+        paths, pack, "fabric_pack", opener=opener, progress=progress.append
+    ) == "fabric_pack"
     selected = instance_paths(paths, "fabric_pack")
     assert (selected.game_dir / "mods/example.jar").read_bytes() == payload
     assert (
@@ -230,6 +233,9 @@ def test_install_modpack_stages_downloads_overrides_and_loader_metadata(tmp_path
     assert config.loader is not None
     assert config.loader.version == "0.16.9"
     assert calls == [("https://cdn.example.test/example.jar", 60)]
+    assert any("Downloading client file 1/1" in message for message in progress)
+    assert any("Verifying SHA-1/SHA-512" in message for message in progress)
+    assert any("Finalizing staged instance" in message for message in progress)
     assert list(paths.instances_root.glob(".fabric_pack.mrpack.tmp-*")) == []
 
 

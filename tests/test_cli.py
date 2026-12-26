@@ -186,8 +186,8 @@ def test_modpack_install_dispatches_path_and_options(
 ):
     calls = []
 
-    def fake_install(paths, path, instance_id, *, include_optional):
-        calls.append((paths, path, instance_id, include_optional))
+    def fake_install(paths, path, instance_id, *, include_optional, progress):
+        calls.append((paths, path, instance_id, include_optional, progress))
         return instance_id
 
     monkeypatch.setattr(cli, "install_modpack", fake_install)
@@ -202,8 +202,11 @@ def test_modpack_install_dispatches_path_and_options(
         ]
     ) == 0
     assert calls[0][1] == Path("packs/test.mrpack")
-    assert calls[0][2:] == ("fabric_pack", True)
-    assert "Installed modpack instance: fabric_pack" in capsys.readouterr().out
+    assert calls[0][2:4] == ("fabric_pack", True)
+    calls[0][4]("Testing progress output")
+    captured = capsys.readouterr()
+    assert "Installed modpack instance: fabric_pack" in captured.out
+    assert "[progress] Testing progress output" in captured.err
     assert stub_adapter.calls == []
 
 
@@ -288,6 +291,7 @@ def test_instance_create_configure_and_launch_use_instance_paths(
         ["instance", "configure", "survival", "--clear-jvm-args"]
     ) == 0
     assert cli.main(["instance", "launch", "survival", "--dry"]) == 0
+    assert "PortableMC verbose output follows" in capsys.readouterr().err
     call = stub_adapter.calls[-1]
     assert call[0] == "launch"
     assert call[1].game_dir == (
@@ -302,9 +306,10 @@ def test_instance_create_configure_and_launch_use_instance_paths(
 
 
 def test_run_remains_default_compatibility_entry_point(
-    isolated_env, stub_adapter
+    isolated_env, stub_adapter, capsys
 ):
     assert cli.main(["run", "1.21.1", "--dry"]) == 0
+    assert "Ensuring vanilla Minecraft 1.21.1" in capsys.readouterr().err
     call = stub_adapter.calls[-1]
     assert call[0] == "launch"
     assert len(call) == 4

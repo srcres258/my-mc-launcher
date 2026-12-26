@@ -478,6 +478,16 @@ def _handle_instance(
                 config=config,
                 instance=instance_config,
             )
+            loader_label = (
+                f" with Fabric {spec.loader.version}"
+                if spec.loader is not None
+                else ""
+            )
+            _report_progress(
+                logger,
+                f"Ensuring Minecraft {spec.version}{loader_label} is installed "
+                f"for instance {selected.instance_id}; PortableMC verbose output follows.",
+            )
             return_code = adapter.launch(paths, spec, selected)
         logger.info("instance launch id=%s exit=%s", selected.instance_id, return_code)
         return return_code
@@ -505,6 +515,13 @@ def _print_instance_diagnostic(diagnostic: InstanceDiagnostic) -> None:
         print(f"Issue: {issue}")
 
 
+def _report_progress(logger: logging.Logger, message: str) -> None:
+    """Write a concise progress message to both the terminal and file log."""
+
+    logger.info("progress: %s", message)
+    print(f"[progress] {message}", file=sys.stderr, flush=True)
+
+
 def _handle_modpack(
     args: argparse.Namespace,
     paths: RuntimePaths,
@@ -517,6 +534,7 @@ def _handle_modpack(
         args.path,
         args.instance_id,
         include_optional=args.include_optional,
+        progress=lambda message: _report_progress(logger, message),
     )
     logger.info("modpack installed instance=%s path=%s", instance_id, args.path)
     print(f"Installed modpack instance: {instance_id}")
@@ -541,6 +559,11 @@ def _handle_run(
     )
     default_instance = instance_paths(paths, "default")
     with instance_lock(paths, default_instance.instance_id):
+        _report_progress(
+            logger,
+            f"Ensuring vanilla Minecraft {spec.version} is installed for "
+            "the default instance; PortableMC verbose output follows.",
+        )
         return_code = adapter.launch(paths, spec)
     logger.info("run exit=%s", return_code)
     return return_code

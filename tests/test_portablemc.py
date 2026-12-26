@@ -124,6 +124,7 @@ def test_build_launch_argv_has_canonical_v5_options(tmp_path):
         str(paths.portablemc_main_dir),
         "--msa-db-file",
         str(paths.auth_file),
+        "-vv",
         "start",
         "1.21.1",
         "--mc-dir",

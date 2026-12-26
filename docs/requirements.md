@@ -159,8 +159,12 @@ No mutable runtime data may be written to `/nix/store`.
 - `account list` shall use PortableMC's documented machine output and parse only
   its tab-separated protocol; it shall not scrape human-oriented tables.
 - Interactive authentication and launch progress shall remain visible to the
-  user.  Authentication must retain a usable terminal and PortableMC's normal
-  browser-opening behaviour.
+  user. Authentication must retain a usable terminal and PortableMC's normal
+  browser-opening behaviour. Install/launch invokes PortableMC with verbose
+  output so Minecraft libraries and assets have visible progress details.
+- Modpack installation reports manifest validation, per-file download/hash
+  status, override application, metadata writing, and finalization to stderr;
+  it must not print download URLs or credentials.
 - Application logs shall contain operation metadata and diagnostics, but no
   authorization URLs, tokens, credential databases, Java command lines that
   could contain secrets, or raw unredacted backend output.

@@ -149,6 +149,7 @@ def build_launch_argv(
     argv = _base_argv(executable, paths)
     argv.extend(
         [
+            "-vv",
             "start",
             version_selector,
             "--mc-dir",

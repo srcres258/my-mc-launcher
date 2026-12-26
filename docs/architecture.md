@@ -108,9 +108,12 @@ errors remain failures.
 
 `account login` must be an interactive, pass-through subprocess using PortableMC
 human output, so that it can open the browser by default and show its own
-instructions.  Launch/install likewise streams backend progress to the user's
-terminal.  The frontend logs only its high-level outcome.  This split avoids
-breaking login merely to obtain machine-readable output.
+instructions. Launch/install likewise streams backend progress to the user's
+terminal. Game install/launch argv includes PortableMC's `-vv` verbosity option
+so version, library, asset, and launch steps remain visible. The frontend adds
+a concise terminal/file-log summary before the backend starts; it does not
+capture or persist raw backend output. This split avoids breaking login merely
+to obtain machine-readable output.
 
 Before normal work, the adapter should run `portablemc --version` on demand or
 at startup and produce an actionable error for a missing executable or an

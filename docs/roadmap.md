@@ -222,7 +222,11 @@ The importer never overwrites an existing instance, existing target files in a
 staging tree are treated deterministically, and no archive entry can escape the
 staging game directory. The import operation uses the existing per-instance
 lock and leaves all shared PortableMC downloads and credentials in their
-existing locations.
+existing locations. Terminal progress reports manifest validation, each client
+file download and hash verification, each override entry, metadata writing, and
+finalization; URLs and credentials are never printed. Vanilla/Fabric client
+installation and launch also use PortableMC verbose output for library and
+asset progress.
 
 ### Phase 3 implementation sequence
 
