@@ -67,6 +67,7 @@ class RuntimePaths:
     cache_dir: Path
     natives_dir: Path
     state_dir: Path
+    lock_dir: Path
     auth_file: Path
     log_dir: Path
 

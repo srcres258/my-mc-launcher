@@ -8,8 +8,8 @@ MVP and the **Phase 2 core instance manager** are implemented and user-accepted:
 stable instance IDs, schema-versioned metadata, create/configure/list/launch,
 per-instance game directories, shared PortableMC resources, and the legacy
 `run VERSION` compatibility entry point.  Phase 2B guarded instance deletion
-is now implemented; concurrency locking and Phase 3 loader/modpack work still
-require reviewed scope before implementation.
+and per-instance concurrency locking are implemented; richer diagnostics and
+Phase 3 loader/modpack work still require reviewed scope before implementation.
 
 ## Stack
 

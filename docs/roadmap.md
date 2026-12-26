@@ -127,8 +127,8 @@ complete; work below this line is follow-up enhancement scope.
 ### Phase 2B — Follow-up enhancements — in progress
 
 These enhancements are intentionally outside the accepted Phase 2 core. The
-first enhancement, guarded instance removal, is implemented with explicit
-confirmation and protected paths:
+first enhancements, guarded instance removal and per-instance locking, are
+implemented:
 
 - `instance delete ID --yes` only removes a managed instance with a regular
   `instance.toml`;
@@ -137,9 +137,13 @@ confirmation and protected paths:
 - deletion first renames the directory to a same-root tombstone, then removes
   it recursively so a failed cleanup has a recoverable diagnostic path.
 
+Per-instance locking uses non-blocking Linux `flock` files under XDG state;
+launch, compatibility `run`, configure, delete, and create operations acquire
+the relevant lock. Different instance IDs can still operate concurrently, and
+process exit releases locks automatically.
+
 Remaining Phase 2B candidates are:
 
-- per-instance concurrency locking for operations that may overlap;
 - richer instance inspection and staging/orphan diagnostics;
 - safe lifecycle operations only after their data-movement and recovery
   semantics are reviewed.

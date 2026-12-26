@@ -94,6 +94,8 @@ mutable. `run VERSION` remains a compatibility alias targeting
 metadata. `instance delete ID --yes` is a Phase 2B enhancement: it requires
 explicit confirmation, rejects `default`, unmanaged directories, and symlink
 paths, and stages the directory under the instances root before cleanup.
+Lifecycle operations that mutate or launch an instance use a non-blocking
+per-instance lock under XDG state; different instances may operate in parallel.
 
 No mutable runtime data may be written to `/nix/store`.
 

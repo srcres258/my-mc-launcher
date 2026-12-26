@@ -140,6 +140,7 @@ $XDG_CACHE_HOME/my-mc-launcher/
 
 $XDG_STATE_HOME/my-mc-launcher/
   auth/portablemc_msa.json            # --msa-db-file; PortableMC token/session database
+  locks/instances/<id>.lock           # per-instance flock files, rebuildable
   log/                                # redacted frontend logs
 ```
 
@@ -162,9 +163,14 @@ command-line option > selected instance configuration > selected global TOML > b
 Path discovery is necessarily staged: `--config` selects the global file;
 `--main-dir` overrides its data-root setting; otherwise the global setting or
 XDG default selects the data root; only then may an instance configuration be
-loaded.  The MVP has no user-selectable instance and therefore uses only the
-reserved `default` path.  A missing default global file is valid; a missing
-explicit `--config` file is an error.
+loaded. The compatibility `run VERSION` command uses the reserved `default`
+path, while instance commands resolve a validated stable ID. A missing default
+global file is valid; a missing explicit `--config` file is an error.
+
+Mutating or launching operations acquire a non-blocking per-instance
+`fcntl.flock` under XDG state. The lock is outside the instance directory so
+instance deletion cannot remove the lock while it is held; kernel lock release
+makes process termination safe without stale-lock cleanup.
 
 The credential parent is created with mode 0700 where supported; the credential
 file is requested/normalized to 0600 where supported.  Permissions are defense

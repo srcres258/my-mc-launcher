@@ -65,6 +65,7 @@ def resolve_runtime_paths(
         cache_dir=cache_root,
         natives_dir=cache_root / "natives",
         state_dir=state_root,
+        lock_dir=state_root / "locks" / "instances",
         auth_file=state_root / "auth" / "portablemc_msa.json",
         log_dir=state_root / "log",
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import secrets
@@ -21,6 +22,60 @@ _ALLOWED_KEYS = frozenset(
 )
 UNSET = object()
 _UNSET = UNSET
+
+
+class InstanceLock:
+    """Non-blocking per-instance process lock backed by ``flock``."""
+
+    def __init__(self, paths: RuntimePaths, instance_id: str) -> None:
+        self.paths = paths
+        self.instance_id = validate_instance_id(instance_id)
+        self.path = paths.lock_dir / f"{self.instance_id}.lock"
+        self._stream = None
+
+    def __enter__(self) -> "InstanceLock":
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if self.path.parent.is_symlink() or self.path.is_symlink():
+                raise LocalEnvironmentError(
+                    f"instance lock path is a symbolic link: {self.path}"
+                )
+            flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(self.path, flags, 0o600)
+            self._stream = os.fdopen(descriptor, "a+")
+            os.chmod(self.path, 0o600)
+            try:
+                fcntl.flock(self._stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                self._stream.close()
+                self._stream = None
+                raise LocalEnvironmentError(
+                    f"instance is busy: {self.instance_id}"
+                ) from exc
+        except LocalEnvironmentError:
+            raise
+        except OSError as exc:
+            if self._stream is not None:
+                self._stream.close()
+                self._stream = None
+            raise LocalEnvironmentError(
+                f"cannot acquire lock for instance {self.instance_id}: {exc}"
+            ) from exc
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> None:
+        if self._stream is not None:
+            try:
+                fcntl.flock(self._stream.fileno(), fcntl.LOCK_UN)
+            finally:
+                self._stream.close()
+                self._stream = None
+
+
+def instance_lock(paths: RuntimePaths, instance_id: str) -> InstanceLock:
+    """Return the per-instance lock context manager."""
+
+    return InstanceLock(paths, instance_id)
 
 
 def _validate_minecraft_version(value: str) -> str:
@@ -166,6 +221,30 @@ def create_instance(
     """Create a fully initialized instance without downloading game files."""
 
     selected_id = _generated_id(paths) if instance_id is None else validate_instance_id(instance_id)
+    with instance_lock(paths, selected_id):
+        return _create_instance_unlocked(
+            paths,
+            selected_id,
+            minecraft_version=minecraft_version,
+            name=name,
+            account=account,
+            jvm=jvm,
+            jvm_policy=jvm_policy,
+            jvm_args=jvm_args,
+        )
+
+
+def _create_instance_unlocked(
+    paths: RuntimePaths,
+    selected_id: str,
+    *,
+    minecraft_version: str,
+    name: str | None,
+    account: str | None,
+    jvm: Path | None,
+    jvm_policy: str | None,
+    jvm_args: tuple[str, ...] | None,
+) -> str:
     if selected_id == DEFAULT_INSTANCE_ID:
         raise ConfigurationError("the reserved default instance cannot be created")
     selected = instance_paths(paths, selected_id)
@@ -213,7 +292,19 @@ def create_instance(
 
 
 def delete_instance(paths: RuntimePaths, instance_id: str, *, confirmed: bool) -> None:
-    """Delete one managed instance after an explicit confirmation flag.
+    """Delete one managed instance after an explicit confirmation flag."""
+
+    if not confirmed:
+        return _delete_instance_unlocked(paths, instance_id, confirmed=False)
+    selected_id = validate_instance_id(instance_id)
+    with instance_lock(paths, selected_id):
+        return _delete_instance_unlocked(paths, selected_id, confirmed=True)
+
+
+def _delete_instance_unlocked(
+    paths: RuntimePaths, instance_id: str, *, confirmed: bool
+) -> None:
+    """Delete one managed instance without acquiring its lock.
 
     The directory is first renamed to a private tombstone under the same
     instances root. This makes the user-visible ID disappear atomically and
@@ -288,6 +379,35 @@ def configure_instance(
     unset: set[str] | None = None,
 ) -> InstanceConfig:
     """Apply metadata-only configuration updates atomically."""
+
+    selected_id = validate_instance_id(instance_id)
+    with instance_lock(paths, selected_id):
+        return _configure_instance_unlocked(
+            paths,
+            selected_id,
+            minecraft_version=minecraft_version,
+            name=name,
+            account=account,
+            jvm=jvm,
+            jvm_policy=jvm_policy,
+            jvm_args=jvm_args,
+            unset=unset,
+        )
+
+
+def _configure_instance_unlocked(
+    paths: RuntimePaths,
+    instance_id: str,
+    *,
+    minecraft_version: str | None | object = _UNSET,
+    name: str | None | object = _UNSET,
+    account: str | None | object = _UNSET,
+    jvm: Path | None | object = _UNSET,
+    jvm_policy: str | None | object = _UNSET,
+    jvm_args: tuple[str, ...] | None | object = _UNSET,
+    unset: set[str] | None = None,
+) -> InstanceConfig:
+    """Apply metadata-only configuration updates without acquiring a lock."""
 
     selected = instance_paths(paths, instance_id)
     current = load_instance_config(selected.metadata_file, explicit=False)

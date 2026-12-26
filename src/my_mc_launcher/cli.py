@@ -21,6 +21,7 @@ from .instances import (
     create_instance,
     delete_instance,
     list_instance_infos,
+    instance_lock,
     load_instance_config,
     UNSET,
 )
@@ -393,20 +394,21 @@ def _handle_instance(
 
     if args.instance_command == "launch":
         selected = instance_paths(paths, args.instance_id)
-        instance_config = load_instance_config(selected.metadata_file)
-        assert instance_config is not None
-        prepare_runtime_paths(paths, for_launch=True, instance=selected)
-        spec = resolve_launch_spec(
-            version=instance_config.minecraft_version,
-            account=args.account,
-            jvm=args.jvm,
-            jvm_policy=args.jvm_policy,
-            jvm_args=args.jvm_arg,
-            dry_run=args.dry,
-            config=config,
-            instance=instance_config,
-        )
-        return_code = adapter.launch(paths, spec, selected)
+        with instance_lock(paths, selected.instance_id):
+            instance_config = load_instance_config(selected.metadata_file)
+            assert instance_config is not None
+            prepare_runtime_paths(paths, for_launch=True, instance=selected)
+            spec = resolve_launch_spec(
+                version=instance_config.minecraft_version,
+                account=args.account,
+                jvm=args.jvm,
+                jvm_policy=args.jvm_policy,
+                jvm_args=args.jvm_arg,
+                dry_run=args.dry,
+                config=config,
+                instance=instance_config,
+            )
+            return_code = adapter.launch(paths, spec, selected)
         logger.info("instance launch id=%s exit=%s", selected.instance_id, return_code)
         return return_code
 
@@ -429,7 +431,9 @@ def _handle_run(
         dry_run=args.dry,
         config=config,
     )
-    return_code = adapter.launch(paths, spec)
+    default_instance = instance_paths(paths, "default")
+    with instance_lock(paths, default_instance.instance_id):
+        return_code = adapter.launch(paths, spec)
     logger.info("run exit=%s", return_code)
     return return_code
 

@@ -2,11 +2,12 @@ from pathlib import Path
 
 import pytest
 
-from my_mc_launcher.errors import ConfigurationError
+from my_mc_launcher.errors import ConfigurationError, LocalEnvironmentError
 from my_mc_launcher.instances import (
     configure_instance,
     create_instance,
     delete_instance,
+    instance_lock,
     list_instance_infos,
     load_instance_config,
 )
@@ -87,6 +88,17 @@ def test_delete_rejects_unmanaged_directory(tmp_path):
     unmanaged.mkdir(parents=True)
     with pytest.raises(ConfigurationError, match="managed instance"):
         delete_instance(paths, "unmanaged", confirmed=True)
+
+
+def test_instance_lock_is_exclusive_per_id_and_allows_other_ids(tmp_path):
+    paths = runtime_paths(tmp_path)
+    with instance_lock(paths, "survival") as lock:
+        assert lock.path == paths.lock_dir / "survival.lock"
+        with pytest.raises(LocalEnvironmentError, match="busy"):
+            with instance_lock(paths, "survival"):
+                pass
+        with instance_lock(paths, "creative"):
+            pass
 
 
 def test_default_cannot_be_created(tmp_path):
