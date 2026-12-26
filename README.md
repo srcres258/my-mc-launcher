@@ -18,6 +18,8 @@ nix run . -- instance list
 nix run . -- instance show survival
 nix run . -- instance doctor
 nix run . -- instance create survival --minecraft-version 1.21.1
+nix run . -- instance create neo_manual --minecraft-version 1.21.1 \
+  --loader neoforge --loader-version 21.1.137
 nix run . -- instance delete survival --yes
 nix run . -- instance configure survival --jvm-arg=-Xmx2G
 nix run . -- modpack install pack.mrpack --instance survival_pack
@@ -36,7 +38,12 @@ Minecraft versions found in the configured PortableMC main directory, while
 `instance list` displays launcher-owned instances, including the reserved
 `default` compatibility instance. Create IDs with lowercase letters, digits,
 and underscores only; omitting an ID generates one. `instance create` requires
-`--minecraft-version`, while `instance configure` changes metadata-only fields.
+`--minecraft-version`; add `--loader` and `--loader-version` to create an empty
+Fabric, Forge, or NeoForge instance. This only writes metadata; PortableMC
+installs the game and loader on the first launch (or `--dry`). Fabric requires
+an exact loader version; Forge and NeoForge also accept `stable` or `unstable`.
+Loader choice cannot be changed with `instance configure`. The configure command
+still changes supported metadata-only fields.
 `instance launch ID` uses an isolated `instances/<id>/game/` directory and the
 shared PortableMC download directory. `instance show ID` reports metadata,
 game-directory, and lock-file health without changing files. `instance doctor`
@@ -46,12 +53,12 @@ non-default instance after explicit confirmation. `run VERSION` remains the
 compatibility entry point for `default` and does not rewrite its metadata. Both listing commands print the resolved data root so a new shell can reveal
 an accidentally changed XDG/configuration context.
 
-Phase 2, Phase 3, and Phase 4A are complete and user-accepted. Modrinth
-`.mrpack` imports support Fabric, Forge, and NeoForge through PortableMC, while
-modpack installation remains the only way to create a modded instance for now.
-A future manual-creation path can reuse the same loader metadata and launch
-adapter; Forge and NeoForge user-assisted dry-run, graphical launch, and
-world-entry acceptance are complete.
+Phase 2, Phase 3, and Phase 4A are complete and user-accepted. Phase 4B is in
+progress to enable empty modded-instance creation with `instance create`; the
+command stores loader metadata but does not download files. On first launch or
+`--dry`, PortableMC installs the selected platform. Modpack installation
+continues to work as before, and `instance configure` cannot change loader
+choice.
 
 ## Configuration
 

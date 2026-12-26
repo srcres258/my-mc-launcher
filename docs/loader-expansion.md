@@ -29,12 +29,12 @@ Out of scope for this expansion:
 
 ## Current creation path and future manual seam
 
-For now, **modpack installation is the only way to create a modded instance**.
-`modpack install PATH --instance ID` remains the user-facing entry point and
-will create Forge/NeoForge instances only when that loader is present in the
-manifest. `instance configure` continues to preserve existing loader metadata;
-no `instance create --loader` or `instance configure --loader` flags are added
-in this increment.
+During Phase 4A, **modpack installation was the only way to create a modded
+instance**. `modpack install PATH --instance ID` creates Forge/NeoForge
+instances only when that loader is present in the manifest. Phase 4A did not
+add `instance create --loader` or `instance configure --loader`; manual
+creation is handled by the follow-on Phase 4B. `instance configure` continues
+to preserve existing loader metadata and does not change loader choice.
 
 The design deliberately keeps loader metadata independent of modpack provenance:
 

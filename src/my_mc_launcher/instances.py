@@ -121,6 +121,21 @@ def _validate_loader_version(loader_id: str, value: str) -> str:
     return version
 
 
+def _validated_loader(loader: LoaderConfig) -> LoaderConfig:
+    if not isinstance(loader.id, str) or loader.id not in {
+        "fabric",
+        "forge",
+        "neoforge",
+    }:
+        raise ConfigurationError(f"unsupported loader: {loader.id!r}")
+    if not isinstance(loader.version, str):
+        raise ConfigurationError("loader version must be a string")
+    return LoaderConfig(
+        id=loader.id,
+        version=_validate_loader_version(loader.id, loader.version),
+    )
+
+
 def _parse_loader(
     data: dict[str, Any], schema_version: int, source: Path
 ) -> LoaderConfig | None:
@@ -151,10 +166,7 @@ def _parse_loader(
     loader_version = raw_loader.get("version")
     if not isinstance(loader_version, str):
         raise ConfigurationError(f"loader.version must be a string in {source}")
-    return LoaderConfig(
-        id=loader_id,
-        version=_validate_loader_version(loader_id, loader_version),
-    )
+    return _validated_loader(LoaderConfig(loader_id, loader_version))
 
 
 def _optional_string(data: dict[str, Any], key: str, source: Path) -> str | None:
@@ -301,10 +313,15 @@ def create_instance(
     jvm: Path | None = None,
     jvm_policy: str | None = None,
     jvm_args: tuple[str, ...] | None = None,
+    loader: LoaderConfig | None = None,
 ) -> str:
-    """Create a fully initialized instance without downloading game files."""
+    """Create instance metadata and an empty game directory without downloads."""
 
-    selected_id = _generated_id(paths) if instance_id is None else validate_instance_id(instance_id)
+    selected_id = (
+        _generated_id(paths)
+        if instance_id is None
+        else validate_instance_id(instance_id)
+    )
     with instance_lock(paths, selected_id):
         return _create_instance_unlocked(
             paths,
@@ -315,6 +332,7 @@ def create_instance(
             jvm=jvm,
             jvm_policy=jvm_policy,
             jvm_args=jvm_args,
+            loader=loader,
         )
 
 
@@ -328,6 +346,7 @@ def _create_instance_unlocked(
     jvm: Path | None,
     jvm_policy: str | None,
     jvm_args: tuple[str, ...] | None,
+    loader: LoaderConfig | None,
 ) -> str:
     if selected_id == DEFAULT_INSTANCE_ID:
         raise ConfigurationError("the reserved default instance cannot be created")
@@ -342,6 +361,8 @@ def _create_instance_unlocked(
         raise ConfigurationError("JVM arguments must not be empty")
     if account is not None and not account.strip():
         raise ConfigurationError("account selector must not be empty")
+    if loader is not None:
+        loader = _validated_loader(loader)
     config = InstanceConfig(
         minecraft_version=_validate_minecraft_version(minecraft_version),
         name=name or selected_id,
@@ -349,6 +370,7 @@ def _create_instance_unlocked(
         jvm=jvm,
         jvm_policy=jvm_policy,
         jvm_args=jvm_args,
+        loader=loader,
     )
     paths.instances_root.mkdir(parents=True, exist_ok=True)
     staging = paths.instances_root / f".{selected_id}.tmp-{secrets.token_hex(8)}"

@@ -13,9 +13,10 @@ user-accepted. Phase 2, Phase 3, and Phase 4A are closed. Phase 3 delivered
 Fabric loader metadata, PortableMC selector support, staged Modrinth `.mrpack`
 imports, progress output, and user-assisted Fabric launch acceptance. Phase 4A
 added Forge and NeoForge through the same Modrinth import and PortableMC adapter
-paths; modpack install remains the only current way to create a modded
-instance. The broad content-management/UX items are deferred future work with
-no approved scope or required task for the current phase.
+paths. Phase 4B is in progress to add manual zero-mod Fabric/Forge/NeoForge
+instance creation through the existing `instance create` command. The broad
+content-management/UX items are deferred future work with no approved scope or
+required task for the current phase.
 
 ## Stack
 
@@ -72,8 +73,9 @@ The reserved `default` instance remains the compatibility path at
 adapter and resolve each stable instance ID to its own game directory; it must
 not duplicate launch logic or use a Minecraft version as instance identity.
 Current loader support includes Fabric, Forge, and NeoForge through Modrinth
-`.mrpack`; `modpack install` must reject existing target instances, use staging
-plus hash verification, and never extract unsafe paths. It remains the only
-current modded-instance creation path; future manual creation should reuse the
-same loader metadata and adapter. Keep `LaunchSpec` and path data small and
-concrete; do not add a plugin/backend framework or UI.
+`.mrpack` and manual `instance create`. Modpack import must reject existing
+target instances, use staging plus hash verification, and never extract unsafe
+paths. Manual creation writes metadata only and must reuse the same loader
+metadata and adapter; `instance configure` must not mutate loader choice. Keep
+`LaunchSpec` and path data small and concrete; do not add a plugin/backend
+framework or UI.

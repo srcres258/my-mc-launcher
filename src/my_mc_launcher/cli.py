@@ -29,7 +29,13 @@ from .instances import (
 )
 from .log import configure_logging
 from .modpacks import install_modpack
-from .models import InstanceDiagnostic, LauncherConfig, LaunchSpec, RuntimePaths
+from .models import (
+    InstanceDiagnostic,
+    LauncherConfig,
+    LaunchSpec,
+    LoaderConfig,
+    RuntimePaths,
+)
 from .paths import (
     instance_paths,
     prepare_runtime_paths,
@@ -137,12 +143,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     instance_create_parser = instance_sub.add_parser(
-        "create", help="create an instance without downloading game files"
+        "create",
+        help="create vanilla or modded instance metadata without downloading game files",
     )
     _add_runtime_options(instance_create_parser, suppress_default=True)
     instance_create_parser.add_argument("instance_id", nargs="?", metavar="ID")
     instance_create_parser.add_argument(
         "--minecraft-version", required=True, metavar="VERSION"
+    )
+    instance_create_parser.add_argument(
+        "--loader",
+        choices=("fabric", "forge", "neoforge"),
+        help="create a modded instance using this loader",
+    )
+    instance_create_parser.add_argument(
+        "--loader-version",
+        metavar="VERSION",
+        help="exact loader version; Forge/NeoForge also accept stable or unstable",
     )
     instance_create_parser.add_argument("--name", metavar="NAME")
     instance_create_parser.add_argument("--account", metavar="NAME_OR_UUID")
@@ -421,6 +438,15 @@ def _handle_instance(
         return 0
 
     if args.instance_command == "create":
+        if (args.loader is None) != (args.loader_version is None):
+            raise ConfigurationError(
+                "--loader and --loader-version must be provided together"
+            )
+        loader = (
+            LoaderConfig(args.loader, args.loader_version)
+            if args.loader is not None
+            else None
+        )
         jvm_args = tuple(args.jvm_arg or ())
         if any(not value for value in jvm_args):
             raise ConfigurationError("JVM arguments must not be empty")
@@ -433,6 +459,7 @@ def _handle_instance(
             jvm=args.jvm,
             jvm_policy=args.jvm_policy,
             jvm_args=jvm_args if args.jvm_arg is not None else None,
+            loader=loader,
         )
         logger.info("instance created id=%s", created_id)
         print(f"Created instance: {created_id}")

@@ -14,7 +14,7 @@ from my_mc_launcher.instances import (
     list_instance_infos,
     load_instance_config,
 )
-from my_mc_launcher.models import LauncherConfig
+from my_mc_launcher.models import LauncherConfig, LoaderConfig
 from my_mc_launcher.paths import instance_paths, resolve_runtime_paths, validate_instance_id
 
 
@@ -55,6 +55,40 @@ def test_create_and_load_instance_is_atomic_layout(tmp_path):
 
     with pytest.raises(ConfigurationError, match="already exists"):
         create_instance(paths, "survival", minecraft_version="1.20.1")
+
+
+def test_create_instance_rejects_invalid_loader_metadata(tmp_path):
+    paths = runtime_paths(tmp_path)
+    for instance_id, loader in (
+        ("bad_fabric_selector", LoaderConfig("fabric", "stable")),
+        ("bad_loader_id", LoaderConfig("quilt", "1.0")),
+    ):
+        with pytest.raises(ConfigurationError):
+            create_instance(
+                paths,
+                instance_id,
+                minecraft_version="1.21.1",
+                loader=loader,
+            )
+        assert not (paths.instances_root / instance_id).exists()
+
+
+def test_create_instance_persists_typed_loader_metadata_without_installing(tmp_path):
+    paths = runtime_paths(tmp_path)
+    create_instance(
+        paths,
+        "neo_manual",
+        minecraft_version="1.21.1",
+        loader=LoaderConfig("neoforge", "21.1.137"),
+    )
+    selected = instance_paths(paths, "neo_manual")
+    config = load_instance_config(selected.metadata_file)
+
+    assert selected.game_dir.is_dir()
+    assert config is not None
+    assert config.loader == LoaderConfig("neoforge", "21.1.137")
+    assert "schema_version = 2" in selected.metadata_file.read_text()
+    assert list(selected.game_dir.iterdir()) == []
 
 
 def test_delete_requires_confirmation_and_removes_managed_tree(tmp_path):

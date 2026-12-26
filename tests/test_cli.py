@@ -253,6 +253,54 @@ def test_instance_delete_requires_confirmation_and_removes_instance(
     assert "Deleted instance: survival" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    ("loader", "loader_version"),
+    [("fabric", "0.16.9"), ("forge", "stable"), ("neoforge", "21.1.137")],
+)
+def test_instance_create_accepts_loader_and_launches_with_metadata(
+    isolated_env, stub_adapter, capsys, loader, loader_version
+):
+    assert cli.main(
+        [
+            "instance",
+            "create",
+            "manual_modded",
+            "--minecraft-version",
+            "1.21.1",
+            "--loader",
+            loader,
+            "--loader-version",
+            loader_version,
+        ]
+    ) == 0
+    metadata = isolated_env / "data/my-mc-launcher/instances/manual_modded/instance.toml"
+    assert 'id = "' + loader + '"' in metadata.read_text()
+    assert 'version = "' + loader_version + '"' in metadata.read_text()
+    assert cli.main(["instance", "launch", "manual_modded", "--dry"]) == 0
+    spec = stub_adapter.calls[-1][2]
+    assert spec.loader is not None
+    assert (spec.loader.id, spec.loader.version) == (loader, loader_version)
+    capsys.readouterr()
+
+
+def test_instance_create_requires_loader_and_version_together(
+    isolated_env, stub_adapter, capsys
+):
+    assert cli.main(
+        [
+            "instance",
+            "create",
+            "missing_version",
+            "--minecraft-version",
+            "1.21.1",
+            "--loader",
+            "forge",
+        ]
+    ) == 2
+    assert "must be provided together" in capsys.readouterr().err
+    assert stub_adapter.calls == []
+
+
 def test_instance_launch_carries_fabric_loader_metadata(
     isolated_env, stub_adapter, capsys
 ):

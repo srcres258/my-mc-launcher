@@ -31,7 +31,7 @@ implementation are complete and user-accepted:
 | `my-mc-launcher instance list` | List launcher instances, including the reserved `default`. |
 | `my-mc-launcher instance show ID` | Inspect one instance's metadata, game directory, and lock-file health without mutation. |
 | `my-mc-launcher instance doctor` | Report instance health and root-level staging, tombstone, and orphan entries without cleanup. |
-| `my-mc-launcher instance create [ID] --minecraft-version VERSION` | Create an isolated instance without downloading game files. |
+| `my-mc-launcher instance create [ID] --minecraft-version VERSION` | Create an isolated vanilla or empty modded instance without downloading game files. |
 | `my-mc-launcher instance configure ID` | Modify supported instance metadata fields. |
 | `my-mc-launcher instance launch ID` | Install if necessary and launch the selected instance. |
 | `my-mc-launcher instance delete ID --yes` | Delete a managed non-default instance after explicit confirmation. |
@@ -89,10 +89,15 @@ has `instances/<id>/instance.toml` and `instances/<id>/game/`, while PortableMC
 downloads and the account database remain shared. Minecraft version identifies
 an artifact to install, not a durable launcher instance.
 
-`instance create` requires `--minecraft-version`. `instance configure` may
-modify metadata-only fields such as name, Minecraft version, account, Java
-selection, and JVM arguments. Instance IDs, schema versions, and paths are not
-mutable. `run VERSION` remains a compatibility alias targeting
+`instance create` requires `--minecraft-version`. It may also accept
+`--loader {fabric,forge,neoforge}` together with `--loader-version VERSION` to
+create an empty modded instance. Fabric loader versions must be exact; Forge
+and NeoForge accept exact versions or `stable`/`unstable`. Creation writes only
+instance metadata and an empty game directory; PortableMC installs the game and
+loader on first launch or `--dry`. `instance configure` cannot change loader
+metadata and may modify other metadata-only fields such as name, Minecraft
+version, account, Java selection, and JVM arguments. Instance IDs, schema
+versions, and paths are not mutable. `run VERSION` remains a compatibility alias targeting
 `instances/default/game/`; it neither requires nor implicitly rewrites default
 metadata. `instance delete ID --yes` is a Phase 2B enhancement: it requires
 explicit confirmation, rejects `default`, unmanaged directories, and symlink
@@ -219,7 +224,8 @@ locking, read-only diagnostics, and Fabric `.mrpack` support. Phase 4A adds
 Forge and NeoForge. CurseForge archives, provider APIs, updates, rollback,
 dependency resolution, content-addressed storage, a TUI/GUI, custom Microsoft
 OAuth, custom Minecraft authentication, loaders other than Fabric/Forge/NeoForge,
-and manual loader-instance creation remain out of scope.
+and manual loader-instance creation remain out of scope for Phase 4A; manual
+creation is specified separately in the following phase.
 
 ## 6. Acceptance criteria
 
@@ -261,6 +267,22 @@ actually observed.  They cannot be satisfied by mocks alone.
 6. `nix build`, `nix flake check`, focused tests, and CLI help pass.
 7. User-assisted Fabric (Phase 3) and Forge/NeoForge (Phase 4A) dry-run and
    graphical launches, including world entry, were observed.
+
+### 6.2 Phase 4B manual modded-instance acceptance criteria
+
+1. `instance create` accepts `--loader` and `--loader-version` only as a pair;
+   vanilla creation remains unchanged.
+2. Fabric accepts exact versions only; Forge and NeoForge accept exact versions
+   and `stable`/`unstable`. Invalid IDs, versions, and pairings fail without
+   creating an instance.
+3. Creation writes schema v2 loader metadata and an empty per-instance game
+   directory without downloading game or loader files.
+4. `instance configure` preserves loader metadata and does not expose a loader
+   mutation option.
+5. First `instance launch ID --dry` uses the same PortableMC adapter selector
+   path and installs the requested game/loader without launching a window.
+6. User-assisted dry-run and graphical launch/world-entry checks pass for
+   manually created Fabric, Forge, and NeoForge instances.
 
 ## 7. External dependencies and constraints
 

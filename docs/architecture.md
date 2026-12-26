@@ -218,7 +218,11 @@ that metadata to PortableMC selectors: Fabric uses
 corresponding `<loader>:<game-version>:stable|unstable` selector. Modpack
 imports write exact versions; Forge/NeoForge metadata may also use the
 stable/unstable selectors. CLI and archive reader never assemble backend
-selector strings.
+selector strings. Phase 4B extends `instance create` with an optional paired
+`--loader`/`--loader-version` selection, writing only metadata and an empty
+instance game directory; PortableMC installs the selected platform at first
+launch or dry-run. `instance configure` cannot mutate loader choice, avoiding
+implicit file cleanup or cross-loader migration policy.
 
 The `.mrpack` importer is a separate policy/mechanism boundary. The `modpacks`
 module inspects only the Modrinth root manifest, validates manifest

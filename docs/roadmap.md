@@ -259,6 +259,22 @@ instance creation and manual mod addition.
 See [loader-expansion.md](loader-expansion.md) for the compact design,
 version/selector policy, safety boundaries, and acceptance sequence.
 
+## Phase 4B — Manual modded instance creation — in progress
+
+Extend the existing `instance create` command rather than adding a parallel
+subcommand. `--loader` and `--loader-version` are supplied together. The
+existing loader metadata and PortableMC adapter are reused; create writes only
+an empty instance and metadata, while PortableMC installs the game and loader
+on first launch or `--dry`. Fabric requires an exact version; Forge and
+NeoForge also accept `stable`/`unstable`. `instance configure` does not change
+loader metadata. This enables zero-mod instances for users to populate manually
+without adding mod-management behavior.
+
+Acceptance covers CLI argument pairing and invalid values, schema v2 metadata,
+vanilla backward compatibility, selector propagation through launch, and
+user-assisted dry-run plus graphical launch/world entry for Fabric, Forge, and
+NeoForge. See the Phase 4B acceptance checklist in `docs/requirements.md`.
+
 ## Deferred future work — Content management and UX
 
 There is no approved scope or remaining required task for this work. Provider
