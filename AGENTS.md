@@ -9,9 +9,9 @@ stable instance IDs, schema-versioned metadata, create/configure/list/launch,
 per-instance game directories, shared PortableMC resources, and the legacy
 `run VERSION` compatibility entry point.  Phase 2B guarded instance deletion,
 per-instance concurrency locking, and read-only diagnostics are implemented and
-user-accepted. Phase 2 is closed; Phase 3 is in progress with Fabric-only
-loader metadata, PortableMC selector support, and staged Modrinth `.mrpack`
-imports implemented. User-assisted Fabric acceptance remains pending.
+user-accepted. Phase 2 and Phase 3 are closed; Phase 3 includes Fabric-only
+loader metadata, PortableMC selector support, staged Modrinth `.mrpack`
+imports, progress output, and user-assisted Fabric launch acceptance.
 
 ## Stack
 
@@ -27,8 +27,8 @@ imports implemented. User-assisted Fabric acceptance remains pending.
 - Keep every PortableMC command, loader selector, and machine-output parser in
   the backend adapter. Do not spread PortableMC flags across CLI commands.
 - Do not reimplement Microsoft OAuth, Minecraft authentication, installation,
-  loader installation, or JVM launching. Phase 3 must delegate Fabric loader
-  installation to PortableMC.
+  loader installation, or JVM launching. Loader installation (currently
+  Fabric) must be delegated to PortableMC.
 - Keep `version list` backed by PortableMC's machine-readable local search and
   keep `instance list` based on launcher-owned instance directories; both must
   show resolved paths so data-root mismatches are diagnosable.
@@ -65,7 +65,8 @@ The reserved `default` instance remains the compatibility path at
 `instances/default/`.  The instance manager must reuse the existing PortableMC
 adapter and resolve each stable instance ID to its own game directory; it must
 not duplicate launch logic or use a Minecraft version as instance identity.
-Phase 3 initially supports only Fabric and Modrinth `.mrpack`; `modpack install`
+Current loader support is Fabric-only with Modrinth `.mrpack`; `modpack install`
 must reject existing target instances, use staging plus hash verification, and
-never extract unsafe paths. Keep `LaunchSpec` and path data small and concrete;
-do not add a plugin/backend framework or UI.
+never extract unsafe paths. Any loader expansion must preserve this staging,
+locking, and adapter-boundary model. Keep `LaunchSpec` and path data small and
+concrete; do not add a plugin/backend framework or UI.

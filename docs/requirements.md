@@ -18,8 +18,7 @@ for PortableMC.
 ### 2.1 User-facing commands
 
 The Phase 1/2 command surface and the Phase 3 `modpack install` implementation
-are complete for the automated MVP. Real Fabric acceptance remains a
-user-assisted gate:
+are complete and user-accepted:
 
 | Operation | Minimum behaviour |
 | --- | --- |
@@ -251,9 +250,8 @@ actually observed.  They cannot be satisfied by mocks alone.
 5. Failed validation or download does not create a target instance; failed
    staging cleanup leaves a doctor-visible recovery path.
 6. `nix build`, `nix flake check`, focused tests, and CLI help pass.
-7. A user-assisted Fabric dry-run and graphical launch are observed before
-   claiming real Fabric acceptance; network and authentication failures remain
-   external/unverified otherwise.
+7. A user-assisted Fabric dry-run and graphical launch, including world
+   entry, were observed as part of Phase 3 acceptance.
 
 ## 7. External dependencies and constraints
 

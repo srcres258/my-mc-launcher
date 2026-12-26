@@ -20,6 +20,7 @@ nix run . -- instance doctor
 nix run . -- instance create survival --minecraft-version 1.21.1
 nix run . -- instance delete survival --yes
 nix run . -- instance configure survival --jvm-arg=-Xmx2G
+nix run . -- modpack install pack.mrpack --instance survival_pack
 nix run . -- instance launch survival --account PLAYER_OR_UUID
 nix run . -- run 1.21.1 --account PLAYER_OR_UUID
 ```
@@ -45,11 +46,11 @@ non-default instance after explicit confirmation. `run VERSION` remains the
 compatibility entry point for `default` and does not rewrite its metadata. Both listing commands print the resolved data root so a new shell can reveal
 an accidentally changed XDG/configuration context.
 
-Phase 2 is complete. Phase 3 is in progress with Fabric as the only loader
-and Modrinth `.mrpack` as the only modpack format. Fabric loader metadata,
-PortableMC selector support, read-only `.mrpack` validation, and staged
-`modpack install PATH --instance ID` are implemented. The remaining MVP gate is
-user-assisted Fabric dry-run and graphical launch acceptance.
+Phase 2 and Phase 3 are complete and user-accepted. Phase 3 supports Fabric
+as the only loader and Modrinth `.mrpack` as the only modpack format. Fabric
+loader metadata, PortableMC selector support, read-only `.mrpack` validation,
+staged `modpack install PATH --instance ID`, and user-assisted Fabric launch
+acceptance are complete.
 
 ## Configuration
 

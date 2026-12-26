@@ -156,7 +156,7 @@ Phase 3:
 - clone, backup, export, and automatic orphan cleanup require separate data
   movement and recovery designs.
 
-## Phase 3 — Fabric loader and Modrinth modpack workflow — in progress
+## Phase 3 — Fabric loader and Modrinth modpack workflow — complete
 
 ### Scope and gate
 
@@ -170,10 +170,11 @@ Phase 3 starts with one verified loader and one archive format only:
   dependency resolver is included in the MVP.
 
 The loader metadata, PortableMC Fabric selector, read-only `.mrpack` reader,
-and staged `modpack install` flow are now implemented and covered by synthetic
-and argv tests. A user-assisted Fabric launch remains pending. The frontend
-owns loader and archive policy; PortableMC still owns loader installation, game
-installation, authentication, and JVM launching.
+staged `modpack install` flow, and progress reporting are implemented and
+covered by synthetic and argv tests. User-assisted Fabric dry-run and graphical
+launch with world entry were observed. The frontend owns loader and archive
+policy; PortableMC owns loader installation, game installation, authentication,
+and JVM launching.
 
 ### Loader metadata design
 
@@ -235,8 +236,15 @@ asset progress.
   -> 3.2 PortableMC Fabric selector and launch argv tests        [complete]
   -> 3.3 synthetic .mrpack reader, safe paths, and hash verification [complete]
   -> 3.4 staged modpack installation and CLI                         [complete]
-  -> 3.5 Nix/pytest validation and user-assisted Fabric acceptance   [pending]
+  -> 3.5 Nix/pytest validation and user-assisted Fabric acceptance   [complete]
 ```
+
+### Phase 3 completion status
+
+Phase 3 is complete and user-accepted. Fabric loader metadata, staged Modrinth
+`.mrpack` installation, refusal to overwrite existing instances, hash and path
+validation, progress output, and user-assisted Fabric dry-run plus graphical
+launch/world entry have been validated.
 
 ## Phase 4 — Content management and UX
 

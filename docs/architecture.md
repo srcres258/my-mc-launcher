@@ -2,7 +2,7 @@
 
 ## 1. Status and design basis
 
-This document describes the implemented Phase 1/2 boundary and the accepted
+This document describes the implemented Phase 1/2/3 boundary and accepted
 Phase 3 Fabric/modpack design. It is based on local PortableMC **5.0.3** CLI help and the Nixpkgs 26.11 package expression inspected
 on 2026-12-25.  Upstream's latest observed release is v5.0.6.  Consequently,
 the implementation must pin Nixpkgs and treat PortableMC v5 as the supported
@@ -205,9 +205,9 @@ metadata. Downloads, credentials, and caches are shared as in Phase 1.
 
 ### Phase 3 loader and modpack design
 
-The loader metadata model, Fabric selector, read-only `.mrpack` reader, and
-staged import flow are implemented; user-assisted Fabric acceptance remains.
-Vanilla instances remain valid with
+The loader metadata model, Fabric selector, read-only `.mrpack` reader, staged
+import flow, and progress reporting are implemented and user-accepted. Vanilla
+instances remain valid with
 schema version 1 metadata. Loader-bearing
 instances use schema version 2 and an optional typed `[loader]` table with
 `id = "fabric"` and an exact loader version. The adapter maps that model to
@@ -215,15 +215,15 @@ PortableMC's documented v5 colon selector `fabric:<game-version>[:<loader-versio
 CLI and modpack code never assemble that backend string directly. Fabric is the
 only loader implemented or accepted in the initial Phase 3 MVP.
 
-The `.mrpack` importer is a separate policy/mechanism boundary. A future
-`modpacks` module will inspect only the Modrinth root manifest, validate
-manifest dependencies and archive paths, download and hash-check selected
-client files into `instances/.<id>.mrpack.tmp-<token>/`, apply `overrides/`
-then `client-overrides/`, and atomically rename the complete instance into
-place. It must acquire the existing per-instance lock, reject an existing
-instance before staging, and retain failed staging evidence if cleanup fails.
-The adapter remains responsible for turning loader metadata into PortableMC
-argv and for actual loader installation during launch.
+The `.mrpack` importer is a separate policy/mechanism boundary. The `modpacks`
+module inspects only the Modrinth root manifest, validates manifest
+dependencies and archive paths, downloads and hash-checks selected client files
+into `instances/.<id>.mrpack.tmp-<token>/`, applies `overrides/` then
+`client-overrides/`, and atomically renames the complete instance into place.
+It acquires the existing per-instance lock, rejects an existing instance before
+staging, and retains failed staging evidence if cleanup fails. The adapter
+remains responsible for turning loader metadata into PortableMC argv and for
+actual loader installation during launch.
 
 ## 7. Authentication delegation
 
@@ -296,8 +296,9 @@ future compatibility decision.
 - **Instance manager:** implemented create/list/configure/launch stable IDs;
   resolve an ID to `instances/<id>/`, a dedicated `--mc-dir`, and instance
   metadata while retaining `PortableMCAdapter`.
-- **Loader support:** Phase 3 first validates typed Fabric metadata and maps
-  it to PortableMC's v5 `fabric:` selector; other loaders remain deferred.
+- **Loader support:** Current support validates typed Fabric metadata and maps
+  it to PortableMC's v5 `fabric:` selector; other loaders remain candidates for
+  a later loader-expansion phase.
 - **Mod/modpack management:** Phase 3 imports safe Modrinth `.mrpack` archives
   into staged instance directories before calling the same launch adapter; do
   not fold archive policy or provider APIs into the adapter.
