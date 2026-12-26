@@ -294,8 +294,9 @@ Minecraft downloads and credentials remain under XDG paths.
 
 The Nix wrapper is encouraging evidence of NixOS compatibility, not proof of
 successful graphical launch on every driver, desktop, architecture, or game
-version.  The initial target is `x86_64-linux`; broader platform support is a
-future compatibility decision.
+version.  The flake targets `x86_64-linux`, `aarch64-linux`, and
+`aarch64-darwin`; further platforms depend on the upstream PortableMC, JDK,
+and Nixpkgs availability for each system.
 
 ## 10. Future extension points
 
