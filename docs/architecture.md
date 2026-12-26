@@ -2,9 +2,10 @@
 
 ## 1. Status and design basis
 
-This document describes the implemented Phase 1/2/3 boundary and accepted
-Phase 3 Fabric/modpack design. It is based on local PortableMC **5.0.3** CLI help and the Nixpkgs 26.11 package expression inspected
-on 2026-12-25.  Upstream's latest observed release is v5.0.6.  Consequently,
+This document describes the implemented Phase 1/2/3/4A boundary and accepted
+Phase 3/4A loader/modpack design. It is based on local PortableMC **5.0.3** CLI
+help and the Nixpkgs 26.11 package expression inspected on 2026-12-25.
+Upstream's latest observed release is v5.0.6.  Consequently,
 the implementation must pin Nixpkgs and treat PortableMC v5 as the supported
 backend contract; it must not infer a contract from legacy Python-era
 PortableMC documentation.
@@ -206,8 +207,9 @@ metadata. Downloads, credentials, and caches are shared as in Phase 1.
 ### Phase 3 and Phase 4A loader and modpack design
 
 Phase 3's Fabric selector, read-only `.mrpack` reader, staged import flow, and
-progress reporting are implemented and user-accepted. Phase 4A expands loader
-metadata and Modrinth imports to Fabric, Forge, and NeoForge. Vanilla instances
+progress reporting are implemented and user-accepted. Phase 4A is also complete
+and expands loader metadata and Modrinth imports to Fabric, Forge, and
+NeoForge. Vanilla instances
 remain valid with schema version 1 metadata. Loader-bearing instances use
 schema version 2 and an optional typed `[loader]` table. The adapter alone maps
 that metadata to PortableMC selectors: Fabric uses

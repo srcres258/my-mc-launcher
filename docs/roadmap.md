@@ -246,21 +246,22 @@ Phase 3 is complete and user-accepted. Fabric loader metadata, staged Modrinth
 validation, progress output, and user-assisted Fabric dry-run plus graphical
 launch/world entry have been validated.
 
-## Phase 4A — Forge and NeoForge loader expansion — in progress
+## Phase 4A — Forge and NeoForge loader expansion — complete
 
-Extend the existing Modrinth `.mrpack` workflow with Forge and NeoForge
-support while keeping PortableMC as the loader installation mechanism. Current
-modded-instance creation remains limited to `modpack install`; the design
-reserves a source-agnostic loader metadata seam for future manual instance
-creation and manual mod addition. The supplied NeoForge pack confirms the
-manifest key `dependencies.neoforge` and exact value `21.1.137`; user-assisted
-real Forge and NeoForge launch acceptance remains pending.
+Phase 4A is complete and user-accepted. Forge and NeoForge are supported
+through the same Modrinth `.mrpack` import and PortableMC adapter paths as
+Fabric. Automated validation and user-assisted Forge/NeoForge dry-run,
+graphical launch, and world-entry acceptance have been observed. Modpack
+installation remains the only current creation path for modded instances; the
+schema v2 loader metadata and adapter seam remain available for future manual
+instance creation and manual mod addition.
 
 See [loader-expansion.md](loader-expansion.md) for the compact design,
 version/selector policy, safety boundaries, and acceptance sequence.
 
-## Phase 4 — Content management and UX
+## Deferred future work — Content management and UX
 
-Consider provider integrations, dependency resolution, updates/rollback,
-content-addressed storage, and a richer UI only after their API, licensing,
-security, and recovery requirements receive a separate design review.
+There is no approved scope or remaining required task for this work. Provider
+integrations, dependency resolution, updates/rollback, content-addressed
+storage, and a richer UI are deferred candidates; revisit them only after
+separate design review of API, licensing, security, and recovery requirements.

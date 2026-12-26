@@ -9,12 +9,13 @@ stable instance IDs, schema-versioned metadata, create/configure/list/launch,
 per-instance game directories, shared PortableMC resources, and the legacy
 `run VERSION` compatibility entry point.  Phase 2B guarded instance deletion,
 per-instance concurrency locking, and read-only diagnostics are implemented and
-user-accepted. Phase 2 and Phase 3 are closed; Phase 3 delivered Fabric
-loader metadata, PortableMC selector support, staged Modrinth `.mrpack`
+user-accepted. Phase 2, Phase 3, and Phase 4A are closed. Phase 3 delivered
+Fabric loader metadata, PortableMC selector support, staged Modrinth `.mrpack`
 imports, progress output, and user-assisted Fabric launch acceptance. Phase 4A
-is in progress to add Forge and NeoForge through the same Modrinth import and
-PortableMC adapter paths; modpack install remains the only current way to
-create a modded instance.
+added Forge and NeoForge through the same Modrinth import and PortableMC adapter
+paths; modpack install remains the only current way to create a modded
+instance. The broad content-management/UX items are deferred future work with
+no approved scope or required task for the current phase.
 
 ## Stack
 

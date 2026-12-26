@@ -46,12 +46,12 @@ non-default instance after explicit confirmation. `run VERSION` remains the
 compatibility entry point for `default` and does not rewrite its metadata. Both listing commands print the resolved data root so a new shell can reveal
 an accidentally changed XDG/configuration context.
 
-Phase 2 and Phase 3 are complete and user-accepted. Phase 4A is in progress:
-Modrinth `.mrpack` imports support Fabric, Forge, and NeoForge through
-PortableMC, while modpack installation remains the only way to create a modded
-instance for now. A future manual-creation path can reuse the same loader
-metadata and launch adapter; Forge and NeoForge user-assisted graphical
-acceptance remains pending.
+Phase 2, Phase 3, and Phase 4A are complete and user-accepted. Modrinth
+`.mrpack` imports support Fabric, Forge, and NeoForge through PortableMC, while
+modpack installation remains the only way to create a modded instance for now.
+A future manual-creation path can reuse the same loader metadata and launch
+adapter; Forge and NeoForge user-assisted dry-run, graphical launch, and
+world-entry acceptance are complete.
 
 ## Configuration
 

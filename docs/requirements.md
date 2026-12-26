@@ -17,8 +17,8 @@ for PortableMC.
 
 ### 2.1 User-facing commands
 
-The Phase 1/2 command surface and the Phase 3 `modpack install` implementation
-are complete and user-accepted:
+The Phase 1/2 command surface and the Phase 3/4A `modpack install`
+implementation are complete and user-accepted:
 
 | Operation | Minimum behaviour |
 | --- | --- |
@@ -106,9 +106,9 @@ per-instance lock under XDG state; different instances may operate in parallel.
 
 ### 2.4 Phase 3 and Phase 4A loader/modpack requirements
 
-Phase 3 initially supported Fabric only. Phase 4A expands the same workflow to
-Forge and NeoForge; all three accept only regular files whose names end in the
-lowercase `.mrpack` suffix. The command is:
+Phase 3 initially supported Fabric only. Phase 4A implements Forge and NeoForge
+support through the same workflow; all three accept only regular files whose
+names end in the lowercase `.mrpack` suffix. The command is:
 
 ```text
 my-mc-launcher modpack install PATH --instance ID [--include-optional]
@@ -214,11 +214,12 @@ Included in the first implementation phase:
 
 ## 5. Out of scope
 
-Phase 2 is complete, including guarded deletion, per-instance locking, and
-read-only diagnostics. Phase 3 does not implement CurseForge archives,
-provider APIs, updates, rollback, dependency resolution, content-addressed
-storage, a TUI/GUI, custom Microsoft OAuth, or custom Minecraft authentication.
-It also does not expose loaders other than Fabric during the initial MVP.
+Phase 2 and Phase 3 are complete, including guarded deletion, per-instance
+locking, read-only diagnostics, and Fabric `.mrpack` support. Phase 4A adds
+Forge and NeoForge. CurseForge archives, provider APIs, updates, rollback,
+dependency resolution, content-addressed storage, a TUI/GUI, custom Microsoft
+OAuth, custom Minecraft authentication, loaders other than Fabric/Forge/NeoForge,
+and manual loader-instance creation remain out of scope.
 
 ## 6. Acceptance criteria
 
@@ -258,8 +259,8 @@ actually observed.  They cannot be satisfied by mocks alone.
 5. Failed validation or download does not create a target instance; failed
    staging cleanup leaves a doctor-visible recovery path.
 6. `nix build`, `nix flake check`, focused tests, and CLI help pass.
-7. A user-assisted Fabric dry-run and graphical launch, including world
-   entry, were observed as part of Phase 3 acceptance.
+7. User-assisted Fabric (Phase 3) and Forge/NeoForge (Phase 4A) dry-run and
+   graphical launches, including world entry, were observed.
 
 ## 7. External dependencies and constraints
 
