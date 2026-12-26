@@ -98,3 +98,8 @@ nix flake check
 
 Real Microsoft login and graphical Minecraft launch require user interaction and
 are not verified by the automated test suite.
+
+## License
+
+This project is licensed under the BSD 3-Clause License. See
+[`LICENSE.txt`](LICENSE.txt) for the full license text.
