@@ -10,8 +10,8 @@ per-instance game directories, shared PortableMC resources, and the legacy
 `run VERSION` compatibility entry point.  Phase 2B guarded instance deletion,
 per-instance concurrency locking, and read-only diagnostics are implemented and
 user-accepted. Phase 2 is closed; Phase 3 is in progress with Fabric-only
-loader metadata and PortableMC selector support implemented. Modrinth `.mrpack`
-imports through `modpack install` remain the next implementation step.
+loader metadata, PortableMC selector support, and staged Modrinth `.mrpack`
+imports implemented. User-assisted Fabric acceptance remains pending.
 
 ## Stack
 

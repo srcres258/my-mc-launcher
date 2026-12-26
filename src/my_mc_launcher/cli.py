@@ -28,6 +28,7 @@ from .instances import (
     UNSET,
 )
 from .log import configure_logging
+from .modpacks import install_modpack
 from .models import InstanceDiagnostic, LauncherConfig, LaunchSpec, RuntimePaths
 from .paths import (
     instance_paths,
@@ -194,6 +195,26 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry", action="store_true", help="ensure the version is installed but do not launch"
     )
 
+    modpack_parser = subparsers.add_parser(
+        "modpack", help="install supported modpacks"
+    )
+    modpack_sub = modpack_parser.add_subparsers(
+        dest="modpack_command", required=True
+    )
+    modpack_install_parser = modpack_sub.add_parser(
+        "install", help="install a Fabric Modrinth .mrpack into a new instance"
+    )
+    _add_runtime_options(modpack_install_parser, suppress_default=True)
+    modpack_install_parser.add_argument("path", metavar="PATH", type=Path)
+    modpack_install_parser.add_argument(
+        "--instance", required=True, metavar="ID", dest="instance_id"
+    )
+    modpack_install_parser.add_argument(
+        "--include-optional",
+        action="store_true",
+        help="include files marked env.client=optional",
+    )
+
     run_parser = subparsers.add_parser(
         "run", help="install if needed and launch a vanilla Minecraft version"
     )
@@ -243,6 +264,8 @@ def _command_label(args: argparse.Namespace) -> str:
         return f"version {args.version_command}"
     if args.command == "instance":
         return f"instance {args.instance_command}"
+    if args.command == "modpack":
+        return f"modpack {args.modpack_command}"
     return args.command
 
 
@@ -269,6 +292,8 @@ def _execute(args: argparse.Namespace) -> int:
         return _handle_version(args, paths, adapter, logger)
     if args.command == "instance":
         return _handle_instance(args, paths, config, adapter, logger)
+    if args.command == "modpack":
+        return _handle_modpack(args, paths, logger)
     if args.command == "run":
         return _handle_run(args, paths, config, adapter, logger)
     raise LauncherError(f"unknown command: {args.command}")
@@ -478,6 +503,24 @@ def _print_instance_diagnostic(diagnostic: InstanceDiagnostic) -> None:
         print(f"Minecraft version: {diagnostic.minecraft_version}")
     for issue in diagnostic.issues:
         print(f"Issue: {issue}")
+
+
+def _handle_modpack(
+    args: argparse.Namespace,
+    paths: RuntimePaths,
+    logger: logging.Logger,
+) -> int:
+    if args.modpack_command != "install":
+        raise LauncherError(f"unknown modpack command: {args.modpack_command}")
+    instance_id = install_modpack(
+        paths,
+        args.path,
+        args.instance_id,
+        include_optional=args.include_optional,
+    )
+    logger.info("modpack installed instance=%s path=%s", instance_id, args.path)
+    print(f"Installed modpack instance: {instance_id}")
+    return 0
 
 
 def _handle_run(

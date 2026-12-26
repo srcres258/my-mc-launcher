@@ -7,11 +7,42 @@ from pathlib import Path
 import pytest
 
 from my_mc_launcher.errors import ConfigurationError
-from my_mc_launcher.modpacks import read_mrpack, verify_file_hashes
+from my_mc_launcher.instances import create_instance, load_instance_config
+from my_mc_launcher.modpacks import (
+    install_modpack,
+    read_mrpack,
+    verify_file_hashes,
+)
+from my_mc_launcher.models import LauncherConfig
+from my_mc_launcher.paths import instance_paths, resolve_runtime_paths
 
 
 def _hashes(data: bytes) -> dict[str, str]:
     return {"sha512": hashlib.sha512(data).hexdigest()}
+
+
+def _runtime_paths(tmp_path):
+    return resolve_runtime_paths(
+        {"HOME": str(tmp_path / "home")}, config=LauncherConfig()
+    )
+
+
+class _Response:
+    def __init__(self, payload: bytes):
+        self._payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+    def read(self, size=-1):
+        if size == -1:
+            payload, self._payload = self._payload, b""
+            return payload
+        payload, self._payload = self._payload[:size], self._payload[size:]
+        return payload
 
 
 def _write_pack(path: Path, manifest: dict, entries: dict[str, bytes] | None = None) -> None:
@@ -64,7 +95,9 @@ def test_read_mrpack_validates_fabric_manifest_and_overrides(tmp_path):
             ]
         ),
         {
+            "overrides/": b"",
             "overrides/config/example.txt": b"override",
+            "client-overrides/": b"",
             "client-overrides/resourcepacks/pack.zip": b"client override",
         },
     )
@@ -157,6 +190,83 @@ def test_read_mrpack_rejects_bad_suffix_missing_manifest_and_zip_symlink(tmp_pat
         archive.writestr(link, "outside")
     with pytest.raises(ConfigurationError, match="symlink"):
         read_mrpack(symlink_pack)
+
+
+def test_install_modpack_stages_downloads_overrides_and_loader_metadata(tmp_path):
+    payload = b"downloaded mod"
+    pack = tmp_path / "pack.mrpack"
+    _write_pack(
+        pack,
+        _manifest(
+            files=[
+                {
+                    "path": "mods/example.jar",
+                    "hashes": _hashes(payload),
+                    "downloads": ["https://cdn.example.test/example.jar"],
+                }
+            ]
+        ),
+        {
+            "overrides/config/example.txt": b"override",
+            "client-overrides/config/example.txt": b"client override",
+        },
+    )
+    paths = _runtime_paths(tmp_path)
+    calls = []
+
+    def opener(url, *, timeout):
+        calls.append((url, timeout))
+        return _Response(payload)
+
+    assert install_modpack(paths, pack, "fabric_pack", opener=opener) == "fabric_pack"
+    selected = instance_paths(paths, "fabric_pack")
+    assert (selected.game_dir / "mods/example.jar").read_bytes() == payload
+    assert (
+        selected.game_dir / "config/example.txt"
+    ).read_bytes() == b"client override"
+    config = load_instance_config(selected.metadata_file)
+    assert config is not None
+    assert config.name == "Synthetic Fabric Pack"
+    assert config.loader is not None
+    assert config.loader.version == "0.16.9"
+    assert calls == [("https://cdn.example.test/example.jar", 60)]
+    assert list(paths.instances_root.glob(".fabric_pack.mrpack.tmp-*")) == []
+
+
+def test_install_modpack_rejects_existing_instance_without_overwriting(tmp_path):
+    paths = _runtime_paths(tmp_path)
+    create_instance(paths, "existing", minecraft_version="1.20.1")
+    selected = instance_paths(paths, "existing")
+    original = selected.metadata_file.read_bytes()
+    pack = tmp_path / "pack.mrpack"
+    _write_pack(pack, _manifest())
+
+    with pytest.raises(ConfigurationError, match="already exists"):
+        install_modpack(paths, pack, "existing")
+    assert selected.metadata_file.read_bytes() == original
+
+
+def test_install_modpack_removes_failed_staging_after_hash_failure(tmp_path):
+    payload = b"actual payload"
+    pack = tmp_path / "bad-hash.mrpack"
+    _write_pack(
+        pack,
+        _manifest(
+            files=[
+                {
+                    "path": "mods/example.jar",
+                    "hashes": _hashes(b"different payload"),
+                    "downloads": ["https://cdn.example.test/example.jar"],
+                }
+            ]
+        ),
+    )
+    paths = _runtime_paths(tmp_path)
+
+    with pytest.raises(ConfigurationError, match="hash mismatch"):
+        install_modpack(paths, pack, "broken_pack", opener=lambda url, **kwargs: _Response(payload))
+    assert not (paths.instances_root / "broken_pack").exists()
+    assert list(paths.instances_root.glob(".broken_pack.mrpack.tmp-*")) == []
 
 
 def test_verify_file_hashes_accepts_matching_and_rejects_mismatched_data(tmp_path):

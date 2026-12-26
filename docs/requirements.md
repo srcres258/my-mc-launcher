@@ -17,9 +17,9 @@ for PortableMC.
 
 ### 2.1 User-facing commands
 
-The Phase 1/2 command surface is implemented. The Phase 3 command below is
-planned with the exact spelling shown and will be added only after its safety
-requirements are implemented:
+The Phase 1/2 command surface and the Phase 3 `modpack install` implementation
+are complete for the automated MVP. Real Fabric acceptance remains a
+user-assisted gate:
 
 | Operation | Minimum behaviour |
 | --- | --- |

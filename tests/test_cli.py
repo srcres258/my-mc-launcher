@@ -181,6 +181,32 @@ def test_run_resolves_config_and_cli_overrides(isolated_env, stub_adapter):
     assert "-Xmx2G" not in log_text
 
 
+def test_modpack_install_dispatches_path_and_options(
+    isolated_env, stub_adapter, monkeypatch, capsys
+):
+    calls = []
+
+    def fake_install(paths, path, instance_id, *, include_optional):
+        calls.append((paths, path, instance_id, include_optional))
+        return instance_id
+
+    monkeypatch.setattr(cli, "install_modpack", fake_install)
+    assert cli.main(
+        [
+            "modpack",
+            "install",
+            "packs/test.mrpack",
+            "--instance",
+            "fabric_pack",
+            "--include-optional",
+        ]
+    ) == 0
+    assert calls[0][1] == Path("packs/test.mrpack")
+    assert calls[0][2:] == ("fabric_pack", True)
+    assert "Installed modpack instance: fabric_pack" in capsys.readouterr().out
+    assert stub_adapter.calls == []
+
+
 def test_instance_show_and_doctor_report_instance_health_and_leftovers(
     isolated_env, stub_adapter, capsys
 ):

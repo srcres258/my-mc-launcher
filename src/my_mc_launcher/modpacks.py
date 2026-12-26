@@ -1,25 +1,39 @@
-"""Safe, read-only parsing and verification helpers for Modrinth packs."""
+"""Safe parsing, verification, and staged installation for Modrinth packs."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 import re
+import secrets
+import shutil
 import stat
+import urllib.error
+import urllib.request
 import zipfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 from typing import Any
 
 from .errors import ConfigurationError, LocalEnvironmentError
-from .models import ModpackArchiveEntry, ModpackFile, ModpackManifest
+from .instances import instance_lock, write_instance_config
+from .models import (
+    InstanceConfig,
+    LoaderConfig,
+    ModpackArchiveEntry,
+    ModpackFile,
+    ModpackManifest,
+    RuntimePaths,
+)
+from .paths import instance_paths
 
 SUPPORTED_HASHES = ("sha512", "sha1")
 _HASH_LENGTHS = {"sha1": 40, "sha512": 128}
 _MANIFEST_NAME = "modrinth.index.json"
 _OVERRIDE_PREFIXES = ("overrides/", "client-overrides/")
 _EXACT_VERSION_FORBIDDEN = frozenset(":<>=~*|^")
+UrlOpener = Callable[..., Any]
 
 
 def _require_string(value: Any, field: str) -> str:
@@ -153,9 +167,7 @@ def _collect_override_entries(
     for info in archive.infolist():
         if _zip_entry_is_symlink(info):
             raise ConfigurationError(f"ZIP symlink entry is not allowed: {info.filename}")
-        path = _archive_relative_path(info.filename, "archive entry")
-        if path is None:
-            continue
+        _archive_relative_path(info.filename, "archive entry")
         if info.filename == _MANIFEST_NAME:
             continue
 
@@ -171,8 +183,16 @@ def _collect_override_entries(
             continue
 
         relative_name = info.filename[len(prefix_name) :]
+        if not relative_name:
+            # Archives commonly include the override root itself as a
+            # directory entry, e.g. "client-overrides/".
+            if info.is_dir() or info.filename.endswith("/"):
+                continue
+            raise ConfigurationError(
+                f"{prefix_name.rstrip('/')} entry has an empty path"
+            )
         relative = _archive_relative_path(
-            relative_name, f"{prefix_name.rstrip('/') } entry"
+            relative_name, f"{prefix_name.rstrip('/')} entry"
         )
         if relative is None:
             continue
@@ -266,7 +286,9 @@ def verify_file_hashes(
         raise LocalEnvironmentError(f"cannot hash a non-regular file: {path}")
     items = tuple(hashes.items()) if isinstance(hashes, Mapping) else tuple(hashes)
     supported = [(algorithm, expected.lower()) for algorithm, expected in items]
-    if not supported or any(algorithm not in SUPPORTED_HASHES for algorithm, _ in supported):
+    if not supported or any(
+        algorithm not in SUPPORTED_HASHES for algorithm, _ in supported
+    ):
         raise ConfigurationError("no supported file hash was provided")
     digests = {algorithm: hashlib.new(algorithm) for algorithm, _ in supported}
     try:
@@ -275,7 +297,150 @@ def verify_file_hashes(
                 for digest in digests.values():
                     digest.update(chunk)
     except OSError as exc:
-        raise LocalEnvironmentError(f"cannot read file for hash verification {path}: {exc}") from exc
+        raise LocalEnvironmentError(
+            f"cannot read file for hash verification {path}: {exc}"
+        ) from exc
     for algorithm, expected in supported:
         if digests[algorithm].hexdigest() != expected:
             raise ConfigurationError(f"hash mismatch for {path} ({algorithm})")
+
+
+def _staged_destination(root: Path, relative: PurePosixPath) -> Path:
+    current = root
+    for part in relative.parts[:-1]:
+        current /= part
+        if current.is_symlink():
+            raise LocalEnvironmentError(f"staging path contains a symbolic link: {current}")
+        current.mkdir(exist_ok=True)
+        if not current.is_dir():
+            raise LocalEnvironmentError(f"staging path is not a directory: {current}")
+    target = current / relative.parts[-1]
+    if target.is_symlink():
+        raise LocalEnvironmentError(f"staging target is a symbolic link: {target}")
+    return target
+
+
+def _download_file(
+    item: ModpackFile,
+    destination: Path,
+    opener: UrlOpener,
+) -> None:
+    last_error: Exception | None = None
+    for url in item.downloads:
+        temporary = destination.with_name(
+            f".{destination.name}.download-{secrets.token_hex(8)}"
+        )
+        try:
+            with opener(url, timeout=60) as response, temporary.open("xb") as output:
+                shutil.copyfileobj(response, output, length=1024 * 1024)
+            verify_file_hashes(temporary, item.hashes)
+            temporary.replace(destination)
+            return
+        except (ConfigurationError, OSError, urllib.error.URLError) as exc:
+            last_error = exc
+        finally:
+            temporary.unlink(missing_ok=True)
+    if isinstance(last_error, ConfigurationError):
+        raise last_error
+    raise LocalEnvironmentError(
+        f"could not download or verify modpack file: {item.path}"
+    ) from last_error
+
+
+def _copy_override_tree(
+    archive: zipfile.ZipFile,
+    prefix: str,
+    entries: tuple[ModpackArchiveEntry, ...],
+    game_root: Path,
+) -> None:
+    info_by_name = {info.filename: info for info in archive.infolist()}
+    for entry in sorted(
+        entries, key=lambda item: (not item.directory, item.path.as_posix())
+    ):
+        target = _staged_destination(game_root, entry.path)
+        if entry.directory:
+            target.mkdir(parents=True, exist_ok=True)
+            continue
+        info = info_by_name.get(f"{prefix}{entry.path.as_posix()}")
+        if info is None or info.is_dir() or _zip_entry_is_symlink(info):
+            raise ConfigurationError(f"override entry is not a regular file: {entry.path}")
+        temporary = target.with_name(f".{target.name}.override-{secrets.token_hex(8)}")
+        try:
+            with archive.open(info, "r") as source, temporary.open("xb") as output:
+                shutil.copyfileobj(source, output, length=1024 * 1024)
+            temporary.replace(target)
+        except OSError as exc:
+            raise LocalEnvironmentError(
+                f"cannot stage override file {entry.path}: {exc}"
+            ) from exc
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def _cleanup_staging(staging: Path) -> None:
+    if not staging.exists() and not staging.is_symlink():
+        return
+    shutil.rmtree(staging)
+
+
+def install_modpack(
+    paths: RuntimePaths,
+    archive_path: Path,
+    instance_id: str,
+    *,
+    include_optional: bool = False,
+    opener: UrlOpener = urllib.request.urlopen,
+) -> str:
+    """Install a validated Fabric modpack into a new managed instance."""
+
+    selected = instance_paths(paths, instance_id)
+    with instance_lock(paths, selected.instance_id):
+        if selected.instance_dir.exists():
+            raise ConfigurationError(f"instance already exists: {selected.instance_id}")
+        manifest = read_mrpack(archive_path, include_optional=include_optional)
+        paths.instances_root.mkdir(parents=True, exist_ok=True)
+        staging = paths.instances_root / (
+            f".{selected.instance_id}.mrpack.tmp-{secrets.token_hex(8)}"
+        )
+        try:
+            game_root = staging / "game"
+            game_root.mkdir(parents=True)
+            for item in manifest.files:
+                destination = _staged_destination(game_root, item.path)
+                if destination.exists():
+                    raise ConfigurationError(
+                        f"duplicate staged target path: {item.path}"
+                    )
+                _download_file(item, destination, opener)
+            with zipfile.ZipFile(archive_path, "r") as archive:
+                _copy_override_tree(archive, "overrides/", manifest.overrides, game_root)
+                _copy_override_tree(
+                    archive,
+                    "client-overrides/",
+                    manifest.client_overrides,
+                    game_root,
+                )
+            write_instance_config(
+                staging / "instance.toml",
+                InstanceConfig(
+                    minecraft_version=manifest.minecraft_version,
+                    name=manifest.name,
+                    loader=LoaderConfig("fabric", manifest.fabric_loader_version),
+                ),
+            )
+            try:
+                staging.rename(selected.instance_dir)
+            except FileExistsError as exc:
+                raise ConfigurationError(
+                    f"instance already exists: {selected.instance_id}"
+                ) from exc
+        except Exception as exc:
+            try:
+                _cleanup_staging(staging)
+            except OSError as cleanup_error:
+                raise LocalEnvironmentError(
+                    f"modpack installation failed and staging was retained at "
+                    f"{staging}: {cleanup_error}"
+                ) from exc
+            raise
+    return selected.instance_id

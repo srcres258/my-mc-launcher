@@ -169,10 +169,11 @@ Phase 3 starts with one verified loader and one archive format only:
 - no CurseForge `manifest.json` ZIP support, provider API, update/rollback, or
   dependency resolver is included in the MVP.
 
-The loader metadata and PortableMC Fabric selector are now implemented and
-covered by synthetic/dry-run argv tests. A user-assisted Fabric launch remains
-pending. The frontend owns loader and archive policy; PortableMC still owns
-loader installation, game installation, authentication, and JVM launching.
+The loader metadata, PortableMC Fabric selector, read-only `.mrpack` reader,
+and staged `modpack install` flow are now implemented and covered by synthetic
+and argv tests. A user-assisted Fabric launch remains pending. The frontend
+owns loader and archive policy; PortableMC still owns loader installation, game
+installation, authentication, and JVM launching.
 
 ### Loader metadata design
 
@@ -229,8 +230,8 @@ existing locations.
 3.1 loader metadata models/parser and schema compatibility       [complete]
   -> 3.2 PortableMC Fabric selector and launch argv tests        [complete]
   -> 3.3 synthetic .mrpack reader, safe paths, and hash verification [complete]
-  -> 3.4 staged modpack installation and CLI
-  -> 3.5 Nix/pytest validation and user-assisted Fabric acceptance
+  -> 3.4 staged modpack installation and CLI                         [complete]
+  -> 3.5 Nix/pytest validation and user-assisted Fabric acceptance   [pending]
 ```
 
 ## Phase 4 — Content management and UX

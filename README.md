@@ -47,9 +47,9 @@ an accidentally changed XDG/configuration context.
 
 Phase 2 is complete. Phase 3 is in progress with Fabric as the only loader
 and Modrinth `.mrpack` as the only modpack format. Fabric loader metadata,
-PortableMC selector support, and read-only `.mrpack` validation are implemented;
-the next step is `modpack install PATH --instance ID` with staged, hash-verified
-installation.
+PortableMC selector support, read-only `.mrpack` validation, and staged
+`modpack install PATH --instance ID` are implemented. The remaining MVP gate is
+user-assisted Fabric dry-run and graphical launch acceptance.
 
 ## Configuration
 
