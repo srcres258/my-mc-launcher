@@ -4,9 +4,10 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from .errors import LocalEnvironmentError
-from .models import LauncherConfig, RuntimePaths
+from .models import InstanceInfo, LauncherConfig, RuntimePaths
 
 APP_DIR = "my-mc-launcher"
+DEFAULT_INSTANCE_ID = "default"
 
 
 def _home_dir(env: Mapping[str, str]) -> Path:
@@ -99,6 +100,40 @@ def prepare_runtime_paths(paths: RuntimePaths, *, for_launch: bool = False) -> N
         _ensure_dir(paths.instance_dir)
         _ensure_dir(paths.game_dir)
         _ensure_dir(paths.natives_dir)
+
+
+def list_instances(paths: RuntimePaths) -> list[InstanceInfo]:
+    """Discover instance directories and include the reserved MVP instance."""
+
+    instances_root = paths.data_root / "instances"
+    discovered: dict[str, InstanceInfo] = {}
+    if instances_root.is_dir():
+        try:
+            entries = sorted(
+                (entry for entry in instances_root.iterdir() if entry.is_dir()),
+                key=lambda entry: entry.name,
+            )
+        except OSError as exc:
+            raise LocalEnvironmentError(
+                f"cannot read instances directory {instances_root}: {exc}"
+            ) from exc
+        for entry in entries:
+            discovered[entry.name] = InstanceInfo(
+                instance_id=entry.name,
+                path=entry,
+                exists=True,
+            )
+
+    default_path = instances_root / DEFAULT_INSTANCE_ID
+    discovered.setdefault(
+        DEFAULT_INSTANCE_ID,
+        InstanceInfo(
+            instance_id=DEFAULT_INSTANCE_ID,
+            path=default_path,
+            exists=default_path.is_dir(),
+        ),
+    )
+    return [discovered[key] for key in sorted(discovered)]
 
 
 def restrict_credential_file(path: Path) -> None:

@@ -27,6 +27,8 @@ provide these user-facing operations:
 | `my-mc-launcher account login` | Delegate an interactive Microsoft login to PortableMC. |
 | `my-mc-launcher account list` | Show cached PortableMC accounts (username and UUID). |
 | `my-mc-launcher run VERSION` | Install if necessary and launch a vanilla Minecraft version. |
+| `my-mc-launcher version list` | List versions installed in the configured PortableMC main directory. |
+| `my-mc-launcher instance list` | List launcher instance directories, including the reserved MVP `default`. |
 
 `run` shall additionally support: an optional authenticated account selector,
 a Java executable override, a JVM-selection policy, repeated JVM arguments,
@@ -125,9 +127,10 @@ Included in the first implementation phase:
 3. A PortableMC v5 subprocess adapter.
 4. Account login and account listing delegated to PortableMC.
 5. Vanilla version install and launch, including selected-account launch.
-6. Java executable/JVM policy and additive JVM-argument configuration.
-7. A Nix flake exposing `packages.default`, `apps.default`, and `devShells.default`.
-8. Automated unit tests plus documented, user-assisted real-environment checks.
+6. Installed-version and bootstrap-instance listing with resolved path display.
+7. Java executable/JVM policy and additive JVM-argument configuration.
+8. A Nix flake exposing `packages.default`, `apps.default`, and `devShells.default`.
+9. Automated unit tests plus documented, user-assisted real-environment checks.
 
 ## 5. Out of scope
 

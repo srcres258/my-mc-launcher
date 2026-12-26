@@ -96,7 +96,11 @@ argument is concatenated into a shell string.
 
 `account list` uses `--output machine` and a narrowly scoped tab-separated
 parser.  It validates record kinds and field counts, treats unknown/malformed
-records as an integration error, and does not scrape human output.
+records as an integration error, and does not scrape human output.  `version
+list` uses the same machine-output contract with `search --kind local` and
+reports the versions found under the selected PortableMC main directory.  A
+missing local `versions/` directory is reported as an empty list; other backend
+errors remain failures.
 
 `account login` must be an interactive, pass-through subprocess using PortableMC
 human output, so that it can open the browser by default and show its own
@@ -240,6 +244,10 @@ future compatibility decision.
 
 ## 10. Future extension points
 
+- **Listing commands:** `version list` exposes the backend's installed local
+  versions, and `instance list` exposes the launcher data-root instance
+  directories.  These commands also print resolved paths to make accidental
+  XDG/configuration changes visible across shell sessions.
 - **Instance manager:** create/list/configure/launch stable instance IDs;
   resolve an ID to `instances/<id>/`, a dedicated `--mc-dir`, and instance
   metadata/configuration while retaining `PortableMCAdapter`.

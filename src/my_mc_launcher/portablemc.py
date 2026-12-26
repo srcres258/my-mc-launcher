@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .errors import BackendError, ConfigurationError, ProtocolError
-from .models import Account, LaunchSpec, RuntimePaths
+from .models import Account, InstalledVersion, LaunchSpec, RuntimePaths
 
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -53,6 +53,34 @@ def parse_auth_list_machine(output: str) -> list[Account]:
             )
         accounts.append(Account(username=username, uuid=uuid_value))
     return accounts
+
+
+def parse_local_versions_machine(output: str) -> list[InstalledVersion]:
+    """Strictly parse PortableMC v5 machine output for local versions."""
+
+    lines = output.splitlines()
+    if len(lines) < 2:
+        raise ProtocolError("PortableMC local-version output is missing its header")
+    if lines[0].split("\t") != ["row", "name", "last_modified_date"]:
+        raise ProtocolError("unexpected PortableMC local-version header")
+    if lines[1] != "sep":
+        raise ProtocolError("PortableMC local-version output is missing its separator")
+
+    versions: list[InstalledVersion] = []
+    for line_number, line in enumerate(lines[2:], start=3):
+        parts = line.split("\t")
+        if len(parts) != 3 or parts[0] != "row":
+            raise ProtocolError(
+                f"unexpected PortableMC local-version record at line {line_number}"
+            )
+        name = _unescape_tsv(parts[1])
+        last_modified = _unescape_tsv(parts[2])
+        if not name or not last_modified:
+            raise ProtocolError(
+                f"incomplete PortableMC local-version record at line {line_number}"
+            )
+        versions.append(InstalledVersion(name=name, last_modified=last_modified))
+    return versions
 
 
 def _extract_error_codes(stdout: str, stderr: str) -> list[str]:
@@ -179,6 +207,35 @@ class PortableMCAdapter:
                 f"cannot execute PortableMC ({self.executable}): {exc}"
             ) from exc
         return result.returncode
+
+    def local_versions(self, paths: RuntimePaths) -> list[InstalledVersion]:
+        """List installed versions in the configured PortableMC main directory."""
+
+        self.ensure_version()
+        argv = _base_argv(self.executable, paths) + [
+            "--output",
+            "machine",
+            "search",
+            "--kind",
+            "local",
+        ]
+        result = self._run_captured(argv)
+        output = result.stdout or ""
+        if result.returncode != 0:
+            codes = _extract_error_codes(output, result.stderr or "")
+            if (
+                "error_search_local" in codes
+                and "error_io\tnot_found" in output.splitlines()
+            ):
+                # PortableMC reports a missing versions directory as an error;
+                # for a listing command this is simply an empty installation.
+                return []
+            detail = f" ({', '.join(codes)})" if codes else ""
+            raise BackendError(
+                f"PortableMC local-version search failed "
+                f"(exit {result.returncode}){detail}"
+            )
+        return parse_local_versions_machine(output)
 
     def account_login(self, paths: RuntimePaths) -> int:
         self.ensure_version()

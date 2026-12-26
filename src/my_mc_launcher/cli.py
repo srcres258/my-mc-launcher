@@ -19,6 +19,7 @@ from .errors import LauncherError
 from .log import configure_logging
 from .models import LauncherConfig, LaunchSpec, RuntimePaths
 from .paths import (
+    list_instances,
     prepare_runtime_paths,
     resolve_config_file_path,
     resolve_runtime_paths,
@@ -79,6 +80,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_runtime_options(list_parser, suppress_default=True)
 
+    version_parser = subparsers.add_parser(
+        "version", help="inspect installed Minecraft versions"
+    )
+    version_sub = version_parser.add_subparsers(
+        dest="version_command", required=True
+    )
+    version_list_parser = version_sub.add_parser(
+        "list", help="list versions installed in the configured PortableMC directory"
+    )
+    _add_runtime_options(version_list_parser, suppress_default=True)
+
+    instance_parser = subparsers.add_parser(
+        "instance", help="inspect launcher instances"
+    )
+    instance_sub = instance_parser.add_subparsers(
+        dest="instance_command", required=True
+    )
+    instance_list_parser = instance_sub.add_parser(
+        "list", help="list instance directories under the launcher data root"
+    )
+    _add_runtime_options(instance_list_parser, suppress_default=True)
+
     run_parser = subparsers.add_parser(
         "run", help="install if needed and launch a vanilla Minecraft version"
     )
@@ -124,6 +147,10 @@ def build_parser() -> argparse.ArgumentParser:
 def _command_label(args: argparse.Namespace) -> str:
     if args.command == "account":
         return f"account {args.account_command}"
+    if args.command == "version":
+        return f"version {args.version_command}"
+    if args.command == "instance":
+        return f"instance {args.instance_command}"
     return args.command
 
 
@@ -146,6 +173,10 @@ def _execute(args: argparse.Namespace) -> int:
 
     if args.command == "account":
         return _handle_account(args, paths, adapter, logger)
+    if args.command == "version":
+        return _handle_version(args, paths, adapter, logger)
+    if args.command == "instance":
+        return _handle_instance(args, paths, logger)
     if args.command == "run":
         return _handle_run(args, paths, config, adapter, logger)
     raise LauncherError(f"unknown command: {args.command}")
@@ -182,6 +213,46 @@ def _handle_account(
         return 0
 
     raise LauncherError(f"unknown account command: {args.account_command}")
+
+
+def _handle_version(
+    args: argparse.Namespace,
+    paths: RuntimePaths,
+    adapter: PortableMCAdapter,
+    logger: logging.Logger,
+) -> int:
+    if args.version_command != "list":
+        raise LauncherError(f"unknown version command: {args.version_command}")
+
+    versions = adapter.local_versions(paths)
+    logger.info("version list returned=%d", len(versions))
+    print(f"Data root: {paths.data_root}")
+    print(f"PortableMC main dir: {paths.portablemc_main_dir}")
+    if not versions:
+        print("No installed Minecraft versions.")
+    else:
+        print("Installed versions:")
+        for version in versions:
+            print(f"{version.name}\t{version.last_modified}")
+    return 0
+
+
+def _handle_instance(
+    args: argparse.Namespace,
+    paths: RuntimePaths,
+    logger: logging.Logger,
+) -> int:
+    if args.instance_command != "list":
+        raise LauncherError(f"unknown instance command: {args.instance_command}")
+
+    instances = list_instances(paths)
+    logger.info("instance list returned=%d", len(instances))
+    print(f"Data root: {paths.data_root}")
+    print("Instances:")
+    for instance in instances:
+        status = "present" if instance.exists else "bootstrap (not initialized)"
+        print(f"{instance.instance_id}\t{instance.path}\t{status}")
+    return 0
 
 
 def _handle_run(

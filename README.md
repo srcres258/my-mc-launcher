@@ -13,6 +13,8 @@ nix build
 nix run . -- --help
 nix run . -- account login
 nix run . -- account list
+nix run . -- version list
+nix run . -- instance list
 nix run . -- run 1.21.1 --account PLAYER_OR_UUID
 ```
 
@@ -22,7 +24,11 @@ for the complete list.
 
 The frontend accepts global `--main-dir PATH` (launcher data root override)
 and `--config PATH` (global TOML configuration file override). Both are also
-accepted after a leaf subcommand.
+accepted after a leaf subcommand. `version list` displays the installed
+Minecraft versions found in the configured PortableMC main directory, while
+`instance list` displays the launcher instance directories and the reserved
+MVP `default` instance. Both commands print the resolved data root so a new
+shell can reveal an accidentally changed XDG/configuration context.
 
 ## Configuration
 

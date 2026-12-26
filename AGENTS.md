@@ -24,6 +24,9 @@ without review and approval.
   adapter.  Do not spread PortableMC flags across CLI commands.
 - Do not reimplement Microsoft OAuth, Minecraft authentication, installation,
   loader installation, or JVM launching.
+- Keep `version list` backed by PortableMC's machine-readable local search and
+  keep `instance list` based on launcher-owned instance directories; both must
+  show resolved paths so data-root mismatches are diagnosable.
 - Use XDG paths and pass PortableMC paths explicitly.  Mutable downloads,
   saves, caches, logs, and credentials must stay out of `/nix/store`.
   `--main-dir` is the frontend data-root override, not a credential-home

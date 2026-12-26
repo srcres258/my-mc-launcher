@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 import my_mc_launcher.cli as cli
-from my_mc_launcher.models import Account, LaunchSpec
+from my_mc_launcher.models import Account, InstalledVersion, LaunchSpec
 
 
 @pytest.fixture
@@ -27,6 +27,7 @@ def stub_adapter(monkeypatch):
             self.calls = []
             self.login_result = 0
             self.accounts = []
+            self.versions = []
             self.launch_result = 0
             self.auth_file_to_create = None
 
@@ -40,6 +41,10 @@ def stub_adapter(monkeypatch):
         def account_list(self, paths):
             self.calls.append(("account_list", paths))
             return self.accounts
+
+        def local_versions(self, paths):
+            self.calls.append(("local_versions", paths))
+            return self.versions
 
         def launch(self, paths, spec):
             self.calls.append(("launch", paths, spec))
@@ -62,6 +67,42 @@ def test_help_and_version_do_not_require_backend(
         cli.main(["--version"])
     assert exc_info.value.code == 0
     assert "my-mc-launcher 0.1.0" in capsys.readouterr().out
+    assert stub_adapter.calls == []
+
+
+def test_version_list_displays_versions_and_resolved_paths(
+    isolated_env, stub_adapter, capsys
+):
+    stub_adapter.versions = [
+        InstalledVersion("1.21.1", "2026-12-26T09:54:56+08:00")
+    ]
+    assert cli.main(["version", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "Data root:" in out
+    assert "PortableMC main dir:" in out
+    assert "Installed versions:" in out
+    assert "1.21.1\t2026-12-26T09:54:56+08:00" in out
+    assert stub_adapter.calls[0][0] == "local_versions"
+
+
+def test_version_list_displays_empty_state(
+    isolated_env, stub_adapter, capsys
+):
+    assert cli.main(["version", "list"]) == 0
+    assert "No installed Minecraft versions." in capsys.readouterr().out
+
+
+def test_instance_list_includes_reserved_default_and_existing_instances(
+    isolated_env, stub_adapter, capsys
+):
+    instances_root = isolated_env / "data/my-mc-launcher/instances"
+    (instances_root / "survival").mkdir(parents=True)
+    assert cli.main(["instance", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "Instances:" in out
+    assert "default\t" in out
+    assert "bootstrap (not initialized)" in out
+    assert "survival\t" in out
     assert stub_adapter.calls == []
 
 

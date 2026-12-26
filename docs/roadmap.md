@@ -46,7 +46,7 @@ Nix store.
 | 1 | Create a minimal Python `src/` layout, `pyproject.toml`, entry point, and test layout. | Installable CLI skeleton; `--help` and `--version`. | Phase 0 approval. |
 | 2 | Implement immutable XDG path resolution, `--main-dir`/`--config`, basic TOML settings, staged configuration precedence, the bootstrap `default` instance path, and `LaunchSpec`. | Unit-tested policy layer with no subprocess calls. | 1. |
 | 3 | Implement the PortableMC v5 adapter. | Central argv construction; interactive login/launch execution; strict machine parser for account list; typed safe failures. | 2. |
-| 4 | Wire `account login`, `account list`, and `run VERSION` including account, Java, JVM argument, and dry-run options. | User-facing MVP commands. | 3. |
+| 4 | Wire `account login`, `account list`, `version list`, `instance list`, and `run VERSION` including account, Java, JVM argument, and dry-run options. | User-facing MVP commands with resolved-path diagnostics. | 3. |
 | 5 | Add focused automated tests using temporary directories and a fake PortableMC executable. | Tests for paths, config, argv, output grammar, exits, and secret redaction. | 2, 3, 4 as applicable. |
 | 6 | Add `flake.nix`/lockfile and package wrapper. | `packages.default`, `apps.default`, `devShells.default`; PortableMC is available without user PATH setup. | 1; coordinate with 3 for binary injection. |
 | 7 | Run local automated validation. | Passing Python tests, formatter/linter if configured, `nix flake check`, `nix build`, and `nix run . -- --help`. | 4, 5, 6. |
@@ -57,6 +57,8 @@ Nix store.
 **Automated (no credentials, no network required except Nix input acquisition):**
 
 - path defaults plus `--main-dir` and XDG overrides resolve to the documented layout;
+- `version list` reports the versions in the selected PortableMC main
+  directory, and `instance list` reports the selected launcher data root;
 - default/explicit `--config` file handling, staged config precedence, and
   invalid mutually exclusive Java choices are tested;
 - the adapter passes an argv sequence, never a shell command;

@@ -4,12 +4,13 @@ from pathlib import Path
 import pytest
 
 from my_mc_launcher.errors import BackendError, ConfigurationError, ProtocolError
-from my_mc_launcher.models import LaunchSpec, LauncherConfig
+from my_mc_launcher.models import InstalledVersion, LaunchSpec, LauncherConfig
 from my_mc_launcher.paths import resolve_runtime_paths
 from my_mc_launcher.portablemc import (
     PortableMCAdapter,
     build_launch_argv,
     parse_auth_list_machine,
+    parse_local_versions_machine,
 )
 
 UUID = "12345678-1234-1234-1234-123456789abc"
@@ -73,6 +74,32 @@ def test_parse_auth_list_machine_accepts_empty_table():
 def test_parse_auth_list_machine_rejects_malformed_records(output):
     with pytest.raises(ProtocolError):
         parse_auth_list_machine(output)
+
+
+def test_parse_local_versions_machine_accepts_rows():
+    output = (
+        "row\tname\tlast_modified_date\n"
+        "sep\n"
+        "row\t1.21.1\t2026-12-26T09:54:56+08:00\n"
+    )
+    assert parse_local_versions_machine(output) == [
+        InstalledVersion("1.21.1", "2026-12-26T09:54:56+08:00")
+    ]
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        "",
+        "row\tname\nsep\n",
+        "row\tname\tlast_modified_date\n",
+        "row\tname\tlast_modified_date\nsep\nnot-a-row\n",
+        "row\tname\tlast_modified_date\nsep\nrow\t\tdate\n",
+    ],
+)
+def test_parse_local_versions_machine_rejects_malformed_records(output):
+    with pytest.raises(ProtocolError):
+        parse_local_versions_machine(output)
 
 
 def test_build_launch_argv_has_canonical_v5_options(tmp_path):
@@ -140,6 +167,72 @@ def test_build_launch_argv_rejects_invalid_combinations(tmp_path):
         build_launch_argv(
             "portablemc", paths, LaunchSpec(version="fabric:1.21.1")
         )
+
+
+def test_adapter_lists_local_versions_and_handles_missing_directory(tmp_path):
+    paths = runtime_paths(tmp_path)
+    table = (
+        "row\tname\tlast_modified_date\n"
+        "sep\n"
+        "row\t1.21.1\t2026-12-26T09:54:56+08:00\n"
+    )
+    runner = FakeRunner(
+        [
+            lambda argv, kwargs: runner.result(argv, stdout="portablemc 5.0.3\n"),
+            lambda argv, kwargs: runner.result(argv, stdout=table),
+        ]
+    )
+    adapter = PortableMCAdapter(runner=runner)
+    assert adapter.local_versions(paths) == [
+        InstalledVersion("1.21.1", "2026-12-26T09:54:56+08:00")
+    ]
+    assert runner.calls[1][0] == [
+        "portablemc",
+        "--main-dir",
+        str(paths.portablemc_main_dir),
+        "--msa-db-file",
+        str(paths.auth_file),
+        "--output",
+        "machine",
+        "search",
+        "--kind",
+        "local",
+    ]
+
+    missing_runner = FakeRunner(
+        [
+            lambda argv, kwargs: missing_runner.result(
+                argv, stdout="portablemc 5.0.3\n"
+            ),
+            lambda argv, kwargs: missing_runner.result(
+                argv,
+                returncode=1,
+                stdout=(
+                    "error_search_local\t/some/main/versions\n"
+                    "error_io\tnot_found\n"
+                ),
+            ),
+        ]
+    )
+    assert PortableMCAdapter(runner=missing_runner).local_versions(paths) == []
+
+    permission_runner = FakeRunner(
+        [
+            lambda argv, kwargs: permission_runner.result(
+                argv, stdout="portablemc 5.0.3\n"
+            ),
+            lambda argv, kwargs: permission_runner.result(
+                argv,
+                returncode=1,
+                stdout=(
+                    "error_search_local\t/some/main/versions\n"
+                    "error_io\tpermission_denied\n"
+                ),
+            ),
+        ]
+    )
+    with pytest.raises(BackendError):
+        PortableMCAdapter(runner=permission_runner).local_versions(paths)
 
 
 def test_adapter_checks_version_once_and_parses_account_list(tmp_path):

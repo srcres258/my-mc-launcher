@@ -13,6 +13,23 @@ class Account:
 
 
 @dataclass(frozen=True)
+class InstalledVersion:
+    """A Minecraft version discovered in PortableMC's local versions directory."""
+
+    name: str
+    last_modified: str
+
+
+@dataclass(frozen=True)
+class InstanceInfo:
+    """A launcher instance directory and its user-facing status."""
+
+    instance_id: str
+    path: Path
+    exists: bool
+
+
+@dataclass(frozen=True)
 class LauncherConfig:
     """Non-secret settings loaded from the global TOML configuration."""
 
