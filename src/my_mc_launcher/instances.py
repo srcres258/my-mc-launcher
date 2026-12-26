@@ -19,14 +19,26 @@ from .models import (
     InstanceDoctorReport,
     InstanceInfo,
     InstanceOrphan,
+    LoaderConfig,
     RuntimePaths,
 )
 from .paths import DEFAULT_INSTANCE_ID, instance_paths, validate_instance_id
 
-INSTANCE_SCHEMA_VERSION = 1
+INSTANCE_SCHEMA_VERSION = 2
+_SUPPORTED_SCHEMA_VERSIONS = frozenset({1, 2})
 _ALLOWED_KEYS = frozenset(
-    {"schema_version", "name", "minecraft_version", "account", "jvm", "jvm_policy", "jvm_args"}
+    {
+        "schema_version",
+        "name",
+        "minecraft_version",
+        "account",
+        "jvm",
+        "jvm_policy",
+        "jvm_args",
+        "loader",
+    }
 )
+_LOADER_KEYS = frozenset({"id", "version"})
 UNSET = object()
 _UNSET = UNSET
 
@@ -92,6 +104,48 @@ def _validate_minecraft_version(value: str) -> str:
     return version
 
 
+def _validate_loader_version(value: str) -> str:
+    version = value.strip()
+    if (
+        not version
+        or version.startswith("-")
+        or ":" in version
+        or any(character.isspace() for character in version)
+    ):
+        raise ConfigurationError(f"invalid Fabric loader version: {value!r}")
+    return version
+
+
+def _parse_loader(
+    data: dict[str, Any], schema_version: int, source: Path
+) -> LoaderConfig | None:
+    raw_loader = data.get("loader")
+    if raw_loader is None:
+        return None
+    if schema_version < 2:
+        raise ConfigurationError(
+            f"loader metadata requires schema_version 2 in {source}"
+        )
+    if not isinstance(raw_loader, dict):
+        raise ConfigurationError(f"loader must be a table in {source}")
+    unknown = sorted(set(raw_loader) - _LOADER_KEYS)
+    if unknown:
+        raise ConfigurationError(
+            f"unknown loader key(s) in {source}: {', '.join(unknown)}"
+        )
+    loader_id = raw_loader.get("id")
+    if loader_id != "fabric":
+        raise ConfigurationError(
+            f"unsupported loader in {source}: {loader_id!r}; expected 'fabric'"
+        )
+    loader_version = raw_loader.get("version")
+    if not isinstance(loader_version, str):
+        raise ConfigurationError(f"loader.version must be a string in {source}")
+    return LoaderConfig(
+        id="fabric", version=_validate_loader_version(loader_version)
+    )
+
+
 def _optional_string(data: dict[str, Any], key: str, source: Path) -> str | None:
     value = data.get(key)
     if value is None:
@@ -123,10 +177,11 @@ def load_instance_config(path: Path, *, explicit: bool = True) -> InstanceConfig
             f"unknown instance configuration key(s) in {path}: {', '.join(unknown)}"
         )
     schema_version = data.get("schema_version")
-    if schema_version != INSTANCE_SCHEMA_VERSION:
+    if schema_version not in _SUPPORTED_SCHEMA_VERSIONS:
         raise ConfigurationError(
             f"unsupported instance schema_version in {path}: {schema_version!r}"
         )
+    loader = _parse_loader(data, schema_version, path)
     raw_version = data.get("minecraft_version")
     if not isinstance(raw_version, str):
         raise ConfigurationError(f"minecraft_version must be a string in {path}")
@@ -162,6 +217,7 @@ def load_instance_config(path: Path, *, explicit: bool = True) -> InstanceConfig
         jvm=Path(jvm_value).expanduser() if jvm_value is not None else None,
         jvm_policy=jvm_policy,
         jvm_args=jvm_args,
+        loader=loader,
     )
 
 
@@ -170,7 +226,8 @@ def _toml_string(value: str) -> str:
 
 
 def _serialize_instance_config(config: InstanceConfig) -> str:
-    lines = [f"schema_version = {INSTANCE_SCHEMA_VERSION}"]
+    schema_version = 2 if config.loader is not None else 1
+    lines = [f"schema_version = {schema_version}"]
     if config.name is not None:
         lines.append(f"name = {_toml_string(config.name)}")
     lines.append(f"minecraft_version = {_toml_string(config.minecraft_version)}")
@@ -183,6 +240,15 @@ def _serialize_instance_config(config: InstanceConfig) -> str:
     if config.jvm_args is not None:
         values = ", ".join(_toml_string(arg) for arg in config.jvm_args)
         lines.append(f"jvm_args = [{values}]")
+    if config.loader is not None:
+        lines.extend(
+            [
+                "",
+                "[loader]",
+                f"id = {_toml_string(config.loader.id)}",
+                f"version = {_toml_string(config.loader.version)}",
+            ]
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -432,6 +498,7 @@ def _configure_instance_unlocked(
         "jvm": current.jvm,
         "jvm_policy": current.jvm_policy,
         "jvm_args": current.jvm_args,
+        "loader": current.loader,
     }
     for key, value in (
         ("minecraft_version", minecraft_version),
@@ -464,6 +531,7 @@ def _configure_instance_unlocked(
         jvm=values["jvm"],
         jvm_policy=values["jvm_policy"],
         jvm_args=values["jvm_args"],
+        loader=values["loader"],
     )
     if not selected.instance_dir.exists():
         selected.instance_dir.mkdir(parents=True)

@@ -119,7 +119,7 @@ def resolve_launch_spec(
         raise ConfigurationError(f"invalid Minecraft version: {version!r}")
     if ":" in version:
         raise ConfigurationError(
-            "mod-loader version syntax is not supported by the MVP"
+            "mod-loader syntax must come from typed instance metadata"
         )
     if jvm is not None and jvm_policy is not None:
         raise ConfigurationError("--jvm and --jvm-policy are mutually exclusive")
@@ -171,4 +171,5 @@ def resolve_launch_spec(
         jvm_policy=effective_jvm_policy,
         jvm_args=tuple(configured_jvm_args) + cli_jvm_args,
         dry_run=dry_run,
+        loader=instance.loader if instance is not None else None,
     )

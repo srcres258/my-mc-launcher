@@ -4,11 +4,18 @@ from pathlib import Path
 import pytest
 
 from my_mc_launcher.errors import BackendError, ConfigurationError, ProtocolError
-from my_mc_launcher.models import InstancePaths, InstalledVersion, LaunchSpec, LauncherConfig
+from my_mc_launcher.models import (
+    InstancePaths,
+    InstalledVersion,
+    LaunchSpec,
+    LauncherConfig,
+    LoaderConfig,
+)
 from my_mc_launcher.paths import resolve_runtime_paths
 from my_mc_launcher.portablemc import (
     PortableMCAdapter,
     build_launch_argv,
+    build_version_selector,
     parse_auth_list_machine,
     parse_local_versions_machine,
 )
@@ -132,6 +139,29 @@ def test_build_launch_argv_has_canonical_v5_options(tmp_path):
         "--jvm-arg=-XX:+UseG1GC",
         "--dry",
     ]
+
+
+def test_build_version_selector_supports_fabric_only():
+    assert build_version_selector(
+        "1.21.1", LoaderConfig("fabric", "0.16.9")
+    ) == "fabric:1.21.1:0.16.9"
+    assert build_version_selector("1.21.1", None) == "1.21.1"
+
+    with pytest.raises(ConfigurationError, match="unsupported loader"):
+        build_version_selector("1.21.1", LoaderConfig("quilt", "0.27.0"))
+    with pytest.raises(ConfigurationError, match="invalid Fabric"):
+        build_version_selector("1.21.1", LoaderConfig("fabric", "bad:version"))
+
+
+def test_build_launch_argv_uses_fabric_selector(tmp_path):
+    paths = runtime_paths(tmp_path)
+    spec = LaunchSpec(
+        version="1.21.1",
+        loader=LoaderConfig("fabric", "0.16.9"),
+        dry_run=True,
+    )
+    argv = build_launch_argv("portablemc", paths, spec)
+    assert argv[argv.index("start") + 1] == "fabric:1.21.1:0.16.9"
 
 
 def test_build_launch_argv_uses_selected_instance_game_directory(tmp_path):

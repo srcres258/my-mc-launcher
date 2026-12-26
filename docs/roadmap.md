@@ -156,7 +156,7 @@ Phase 3:
 - clone, backup, export, and automatic orphan cleanup require separate data
   movement and recovery designs.
 
-## Phase 3 — Fabric loader and Modrinth modpack workflow — planned
+## Phase 3 — Fabric loader and Modrinth modpack workflow — in progress
 
 ### Scope and gate
 
@@ -169,10 +169,10 @@ Phase 3 starts with one verified loader and one archive format only:
 - no CurseForge `manifest.json` ZIP support, provider API, update/rollback, or
   dependency resolver is included in the MVP.
 
-Before implementation, verify the pinned PortableMC v5 loader selector with
-synthetic/dry-run tests and a user-assisted Fabric launch. The frontend owns
-loader and archive policy; PortableMC still owns loader installation, game
-installation, authentication, and JVM launching.
+The loader metadata and PortableMC Fabric selector are now implemented and
+covered by synthetic/dry-run argv tests. A user-assisted Fabric launch remains
+pending. The frontend owns loader and archive policy; PortableMC still owns
+loader installation, game installation, authentication, and JVM launching.
 
 ### Loader metadata design
 
@@ -226,8 +226,8 @@ existing locations.
 ### Phase 3 implementation sequence
 
 ```text
-3.1 loader metadata models/parser and schema compatibility
-  -> 3.2 PortableMC Fabric selector and launch argv tests
+3.1 loader metadata models/parser and schema compatibility       [complete]
+  -> 3.2 PortableMC Fabric selector and launch argv tests        [complete]
   -> 3.3 synthetic .mrpack reader, safe paths, and hash verification
   -> 3.4 staged modpack installation and CLI
   -> 3.5 Nix/pytest validation and user-assisted Fabric acceptance

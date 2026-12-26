@@ -224,6 +224,29 @@ def test_instance_delete_requires_confirmation_and_removes_instance(
     assert "Deleted instance: survival" in capsys.readouterr().out
 
 
+def test_instance_launch_carries_fabric_loader_metadata(
+    isolated_env, stub_adapter, capsys
+):
+    assert cli.main(
+        ["instance", "create", "fabric", "--minecraft-version", "1.21.1"]
+    ) == 0
+    metadata = isolated_env / "data/my-mc-launcher/instances/fabric/instance.toml"
+    metadata.write_text(
+        "schema_version = 2\n"
+        'minecraft_version = "1.21.1"\n\n'
+        "[loader]\n"
+        'id = "fabric"\n'
+        'version = "0.16.9"\n',
+        encoding="utf-8",
+    )
+    assert cli.main(["instance", "launch", "fabric", "--dry"]) == 0
+    spec = stub_adapter.calls[-1][2]
+    assert spec.loader is not None
+    assert spec.loader.id == "fabric"
+    assert spec.loader.version == "0.16.9"
+    capsys.readouterr()
+
+
 def test_instance_create_configure_and_launch_use_instance_paths(
     isolated_env, stub_adapter, capsys
 ):

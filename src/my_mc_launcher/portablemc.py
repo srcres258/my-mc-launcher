@@ -8,7 +8,14 @@ from collections.abc import Callable
 from typing import Any
 
 from .errors import BackendError, ConfigurationError, ProtocolError
-from .models import Account, InstalledVersion, InstancePaths, LaunchSpec, RuntimePaths
+from .models import (
+    Account,
+    InstalledVersion,
+    InstancePaths,
+    LaunchSpec,
+    LoaderConfig,
+    RuntimePaths,
+)
 
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -104,27 +111,46 @@ def _base_argv(executable: str, paths: RuntimePaths) -> list[str]:
     ]
 
 
+def build_version_selector(minecraft_version: str, loader: LoaderConfig | None) -> str:
+    """Build the PortableMC v5 version selector from typed frontend policy."""
+
+    if loader is None:
+        return minecraft_version
+    if loader.id != "fabric":
+        raise ConfigurationError(f"unsupported loader: {loader.id!r}")
+    if (
+        not loader.version
+        or ":" in loader.version
+        or any(character.isspace() for character in loader.version)
+    ):
+        raise ConfigurationError("invalid Fabric loader version")
+    return f"fabric:{minecraft_version}:{loader.version}"
+
+
 def build_launch_argv(
     executable: str,
     paths: RuntimePaths,
     spec: LaunchSpec,
     instance: InstancePaths | None = None,
 ) -> list[str]:
-    """Build a PortableMC v5 argument vector for a vanilla launch."""
+    """Build a PortableMC v5 argument vector for a vanilla or Fabric launch."""
 
     if not spec.version.strip() or spec.version.startswith("-"):
         raise ConfigurationError("invalid Minecraft version")
     if ":" in spec.version:
-        raise ConfigurationError("mod-loader version syntax is not supported by the MVP")
+        raise ConfigurationError(
+            "mod-loader syntax must come from typed instance metadata"
+        )
     if spec.jvm is not None and spec.jvm_policy is not None:
         raise ConfigurationError("--jvm and --jvm-policy are mutually exclusive")
 
     selected_game_dir = instance.game_dir if instance is not None else paths.game_dir
+    version_selector = build_version_selector(spec.version, spec.loader)
     argv = _base_argv(executable, paths)
     argv.extend(
         [
             "start",
-            spec.version,
+            version_selector,
             "--mc-dir",
             str(selected_game_dir),
             "--bin-dir",

@@ -8,7 +8,7 @@ from my_mc_launcher.config import (
     resolve_launch_spec,
 )
 from my_mc_launcher.errors import ConfigurationError
-from my_mc_launcher.models import InstanceConfig, LauncherConfig
+from my_mc_launcher.models import InstanceConfig, LauncherConfig, LoaderConfig
 
 
 def test_missing_default_config_returns_builtin_defaults(tmp_path):
@@ -136,6 +136,24 @@ def test_instance_config_overrides_global_and_cli_jvm_args_append():
     assert spec.jvm is None
     assert spec.jvm_policy == "system"
     assert spec.jvm_args == ("-Xss1M",)
+
+
+def test_instance_loader_metadata_is_carried_into_launch_spec():
+    instance = InstanceConfig(
+        minecraft_version="1.21.1",
+        loader=LoaderConfig("fabric", "0.16.9"),
+    )
+    spec = resolve_launch_spec(
+        version=instance.minecraft_version,
+        account=None,
+        jvm=None,
+        jvm_policy=None,
+        jvm_args=None,
+        dry_run=True,
+        config=LauncherConfig(),
+        instance=instance,
+    )
+    assert spec.loader == LoaderConfig("fabric", "0.16.9")
 
 
 def test_launch_spec_defaults_to_supported_jvm_policy():

@@ -157,6 +157,70 @@ def test_default_cannot_be_created(tmp_path):
         create_instance(runtime_paths(tmp_path), "default", minecraft_version="1.21.1")
 
 
+def test_schema_v1_vanilla_and_schema_v2_fabric_metadata_are_supported(tmp_path):
+    paths = runtime_paths(tmp_path)
+    create_instance(paths, "vanilla", minecraft_version="1.21.1")
+    vanilla_path = instance_paths(paths, "vanilla").metadata_file
+    assert "schema_version = 1" in vanilla_path.read_text(encoding="utf-8")
+    vanilla = load_instance_config(vanilla_path)
+    assert vanilla is not None
+    assert vanilla.loader is None
+
+    fabric = paths.instances_root / "fabric"
+    fabric.mkdir(parents=True)
+    (fabric / "game").mkdir()
+    (fabric / "instance.toml").write_text(
+        "schema_version = 2\n"
+        'minecraft_version = "1.21.1"\n\n'
+        "[loader]\n"
+        'id = "fabric"\n'
+        'version = "0.16.9"\n',
+        encoding="utf-8",
+    )
+    config = load_instance_config(fabric / "instance.toml")
+    assert config is not None
+    assert config.loader is not None
+    assert config.loader.id == "fabric"
+    assert config.loader.version == "0.16.9"
+
+    configure_instance(paths, "fabric", name="Fabric pack")
+    updated = load_instance_config(fabric / "instance.toml")
+    assert updated is not None
+    assert updated.loader is not None
+    assert updated.loader.version == "0.16.9"
+
+
+@pytest.mark.parametrize(
+    "metadata, match",
+    [
+        (
+            'schema_version = 1\nminecraft_version = "1.21.1"\n\n'
+            '[loader]\nid = "fabric"\nversion = "0.16.9"\n',
+            "requires schema_version 2",
+        ),
+        (
+            'schema_version = 2\nminecraft_version = "1.21.1"\n\n'
+            '[loader]\nid = "quilt"\nversion = "0.27.0"\n',
+            "unsupported loader",
+        ),
+        (
+            'schema_version = 2\nminecraft_version = "1.21.1"\n\n'
+            '[loader]\nid = "fabric"\nversion = "bad:version"\n',
+            "invalid Fabric loader version",
+        ),
+    ],
+)
+def test_loader_metadata_rejects_unsupported_or_malformed_values(
+    tmp_path, metadata, match
+):
+    paths = runtime_paths(tmp_path)
+    create_instance(paths, "broken", minecraft_version="1.21.1")
+    metadata_path = instance_paths(paths, "broken").metadata_file
+    metadata_path.write_text(metadata, encoding="utf-8")
+    with pytest.raises(ConfigurationError, match=match):
+        load_instance_config(metadata_path)
+
+
 def test_configure_updates_fields_and_can_clear_overrides(tmp_path):
     paths = runtime_paths(tmp_path)
     create_instance(

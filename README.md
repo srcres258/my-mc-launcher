@@ -45,10 +45,10 @@ non-default instance after explicit confirmation. `run VERSION` remains the
 compatibility entry point for `default` and does not rewrite its metadata. Both listing commands print the resolved data root so a new shell can reveal
 an accidentally changed XDG/configuration context.
 
-Phase 2 is complete. Phase 3 design is accepted with Fabric as the only
-loader and Modrinth `.mrpack` as the only modpack format. The planned command
-is `modpack install PATH --instance ID`; it will reject an existing target
-instance and use staged, hash-verified installation.
+Phase 2 is complete. Phase 3 is in progress with Fabric as the only loader
+and Modrinth `.mrpack` as the only modpack format. Fabric loader metadata and
+PortableMC selector support are implemented; the next step is
+`modpack install PATH --instance ID` with staged, hash-verified installation.
 
 ## Configuration
 

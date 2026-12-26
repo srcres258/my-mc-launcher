@@ -21,6 +21,14 @@ class InstalledVersion:
 
 
 @dataclass(frozen=True)
+class LoaderConfig:
+    """Typed loader metadata persisted for one instance."""
+
+    id: str
+    version: str
+
+
+@dataclass(frozen=True)
 class InstanceConfig:
     """Non-secret configuration persisted for one launcher instance."""
 
@@ -31,6 +39,7 @@ class InstanceConfig:
     jvm_policy: str | None = None
     # None means inherit the global list; an empty tuple explicitly clears it.
     jvm_args: tuple[str, ...] | None = None
+    loader: LoaderConfig | None = None
 
 
 @dataclass(frozen=True)
@@ -140,3 +149,4 @@ class LaunchSpec:
     jvm_policy: str | None = None
     jvm_args: tuple[str, ...] = ()
     dry_run: bool = False
+    loader: LoaderConfig | None = None
