@@ -6,6 +6,7 @@ from my_mc_launcher.errors import ConfigurationError
 from my_mc_launcher.instances import (
     configure_instance,
     create_instance,
+    delete_instance,
     list_instance_infos,
     load_instance_config,
 )
@@ -50,6 +51,42 @@ def test_create_and_load_instance_is_atomic_layout(tmp_path):
 
     with pytest.raises(ConfigurationError, match="already exists"):
         create_instance(paths, "survival", minecraft_version="1.20.1")
+
+
+def test_delete_requires_confirmation_and_removes_managed_tree(tmp_path):
+    paths = runtime_paths(tmp_path)
+    create_instance(paths, "survival", minecraft_version="1.21.1")
+    selected = instance_paths(paths, "survival")
+    (selected.game_dir / "saves").mkdir()
+    (selected.game_dir / "saves/world.txt").write_text("synthetic", encoding="utf-8")
+
+    with pytest.raises(ConfigurationError, match="--yes"):
+        delete_instance(paths, "survival", confirmed=False)
+    assert selected.instance_dir.exists()
+
+    delete_instance(paths, "survival", confirmed=True)
+    assert not selected.instance_dir.exists()
+    assert list(paths.instances_root.glob(".deleting-survival-*")) == []
+
+
+@pytest.mark.parametrize("instance_id", ["default", "missing"])
+def test_delete_rejects_reserved_or_missing_instances(tmp_path, instance_id):
+    paths = runtime_paths(tmp_path)
+    if instance_id == "default":
+        configure_instance(paths, "default", minecraft_version="1.21.1")
+        match = "reserved"
+    else:
+        match = "does not exist"
+    with pytest.raises(ConfigurationError, match=match):
+        delete_instance(paths, instance_id, confirmed=True)
+
+
+def test_delete_rejects_unmanaged_directory(tmp_path):
+    paths = runtime_paths(tmp_path)
+    unmanaged = paths.instances_root / "unmanaged"
+    unmanaged.mkdir(parents=True)
+    with pytest.raises(ConfigurationError, match="managed instance"):
+        delete_instance(paths, "unmanaged", confirmed=True)
 
 
 def test_default_cannot_be_created(tmp_path):

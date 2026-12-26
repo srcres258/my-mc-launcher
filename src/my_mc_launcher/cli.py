@@ -19,6 +19,7 @@ from .errors import ConfigurationError, LauncherError
 from .instances import (
     configure_instance,
     create_instance,
+    delete_instance,
     list_instance_infos,
     load_instance_config,
     UNSET,
@@ -108,6 +109,17 @@ def build_parser() -> argparse.ArgumentParser:
         "list", help="list instances under the launcher data root"
     )
     _add_runtime_options(instance_list_parser, suppress_default=True)
+
+    instance_delete_parser = instance_sub.add_parser(
+        "delete", help="delete a managed instance and its game data"
+    )
+    _add_runtime_options(instance_delete_parser, suppress_default=True)
+    instance_delete_parser.add_argument("instance_id", metavar="ID")
+    instance_delete_parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="confirm permanent deletion of the selected instance",
+    )
 
     instance_create_parser = instance_sub.add_parser(
         "create", help="create an instance without downloading game files"
@@ -328,6 +340,12 @@ def _handle_instance(
             )
             suffix = "\t" + "\t".join(details) if details else ""
             print(f"{instance.instance_id}{suffix}\t{status}\t{instance.path}")
+        return 0
+
+    if args.instance_command == "delete":
+        delete_instance(paths, args.instance_id, confirmed=args.yes)
+        logger.info("instance deleted id=%s", args.instance_id)
+        print(f"Deleted instance: {args.instance_id}")
         return 0
 
     if args.instance_command == "create":

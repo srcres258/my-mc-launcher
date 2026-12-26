@@ -16,6 +16,7 @@ nix run . -- account list
 nix run . -- version list
 nix run . -- instance list
 nix run . -- instance create survival --minecraft-version 1.21.1
+nix run . -- instance delete survival --yes
 nix run . -- instance configure survival --jvm-arg=-Xmx2G
 nix run . -- instance launch survival --account PLAYER_OR_UUID
 nix run . -- run 1.21.1 --account PLAYER_OR_UUID
@@ -34,7 +35,8 @@ Minecraft versions found in the configured PortableMC main directory, while
 and underscores only; omitting an ID generates one. `instance create` requires
 `--minecraft-version`, while `instance configure` changes metadata-only fields.
 `instance launch ID` uses an isolated `instances/<id>/game/` directory and the
-shared PortableMC download directory. `run VERSION` remains the compatibility
+shared PortableMC download directory. `instance delete ID --yes` removes only a
+managed non-default instance after explicit confirmation. `run VERSION` remains the compatibility
 entry point for `default` and does not rewrite its metadata. Both listing
 commands print the resolved data root so a new shell can reveal an accidentally
 changed XDG/configuration context.

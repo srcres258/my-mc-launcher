@@ -32,6 +32,7 @@ provide these user-facing operations:
 | `my-mc-launcher instance create [ID] --minecraft-version VERSION` | Create an isolated instance without downloading game files. |
 | `my-mc-launcher instance configure ID` | Modify supported instance metadata fields. |
 | `my-mc-launcher instance launch ID` | Install if necessary and launch the selected instance. |
+| `my-mc-launcher instance delete ID --yes` | Delete a managed non-default instance after explicit confirmation. |
 
 `run` shall additionally support: an optional authenticated account selector,
 a Java executable override, a JVM-selection policy, repeated JVM arguments,
@@ -90,7 +91,9 @@ modify metadata-only fields such as name, Minecraft version, account, Java
 selection, and JVM arguments. Instance IDs, schema versions, and paths are not
 mutable. `run VERSION` remains a compatibility alias targeting
 `instances/default/game/`; it neither requires nor implicitly rewrites default
-metadata. There is no instance deletion command in Phase 2.
+metadata. `instance delete ID --yes` is a Phase 2B enhancement: it requires
+explicit confirmation, rejects `default`, unmanaged directories, and symlink
+paths, and stages the directory under the instances root before cleanup.
 
 No mutable runtime data may be written to `/nix/store`.
 

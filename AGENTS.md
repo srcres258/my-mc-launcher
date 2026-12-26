@@ -3,11 +3,13 @@
 ## Project and current stage
 
 `my-mc-launcher` is a small Linux/NixOS-first Python CLI that orchestrates
-PortableMC; it is not a Minecraft launcher core.  The repository is in
-**Phase 1 (walking-skeleton MVP)**: the CLI, XDG/config layer, PortableMC v5
-adapter, Nix packaging, and automated tests are implemented.  User-assisted
-real login and graphical launch acceptance remain pending; do not start Phase 2
-without review and approval.
+PortableMC; it is not a Minecraft launcher core.  The Phase 1 walking-skeleton
+MVP and the **Phase 2 core instance manager** are implemented and user-accepted:
+stable instance IDs, schema-versioned metadata, create/configure/list/launch,
+per-instance game directories, shared PortableMC resources, and the legacy
+`run VERSION` compatibility entry point.  Phase 2B guarded instance deletion
+is now implemented; concurrency locking and Phase 3 loader/modpack work still
+require reviewed scope before implementation.
 
 ## Stack
 
@@ -56,10 +58,10 @@ observed.
 
 ## Future architecture constraints
 
-The MVP bootstrap instance has the reserved ID `default` at
-`instances/default/`.  A future instance manager must reuse the existing
-PortableMC adapter and resolve each stable instance ID to its own game directory;
-it must not duplicate launch logic or use a Minecraft version as instance
-identity.  Keep `LaunchSpec` and path data small and concrete.  Do not add a
+The reserved `default` instance remains the compatibility path at
+`instances/default/`.  The instance manager must reuse the existing PortableMC
+adapter and resolve each stable instance ID to its own game directory; it must
+not duplicate launch logic or use a Minecraft version as instance identity.
+Keep `LaunchSpec` and path data small and concrete.  Do not add a
 plugin/backend framework, modpack system, or UI before a reviewed requirement
 needs one.

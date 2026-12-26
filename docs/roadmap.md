@@ -25,7 +25,7 @@ Delivered and validated:
   package wrapper;
 - automated tests and user-assisted real login/vanilla launch acceptance.
 
-## Phase 2 — Real instance management — in progress
+## Phase 2 — Real instance management — basic functionality complete
 
 ### Goal
 
@@ -54,7 +54,8 @@ compatibility entry point.
   list clears the global list.
 - `run VERSION` continues to target `default/game/`, does not require or
   implicitly rewrite `default/instance.toml`, and remains the legacy alias.
-- `instance delete` is intentionally not provided in this phase.
+- `instance delete` is not part of the Phase 2 core and is deferred to the
+  Phase 2B follow-up enhancements.
 
 ### Persistent metadata
 
@@ -114,6 +115,37 @@ instance before finalizing it. Missing or invalid metadata is reported by
 - CLI, instance, global, and built-in precedence is covered by tests.
 - `run VERSION` still launches through the reserved default game directory.
 - No deletion command or destructive cleanup is introduced.
+
+### Phase 2 completion status
+
+The Phase 2 core was implemented and user-accepted with automated checks and
+manual multi-instance validation: creation, configuration, listing, dry-run and
+real launch, isolated game directories, shared PortableMC downloads, `default`
+compatibility, and negative input handling passed. The Phase 2 core is marked
+complete; work below this line is follow-up enhancement scope.
+
+### Phase 2B — Follow-up enhancements — in progress
+
+These enhancements are intentionally outside the accepted Phase 2 core. The
+first enhancement, guarded instance removal, is implemented with explicit
+confirmation and protected paths:
+
+- `instance delete ID --yes` only removes a managed instance with a regular
+  `instance.toml`;
+- `default`, missing instances, unmanaged directories, and symbolic-link
+  instance paths are rejected;
+- deletion first renames the directory to a same-root tombstone, then removes
+  it recursively so a failed cleanup has a recoverable diagnostic path.
+
+Remaining Phase 2B candidates are:
+
+- per-instance concurrency locking for operations that may overlap;
+- richer instance inspection and staging/orphan diagnostics;
+- safe lifecycle operations only after their data-movement and recovery
+  semantics are reviewed.
+
+Instance IDs remain immutable in the accepted design. Loader metadata and
+modpack import remain Phase 3 work, not Phase 2B.
 
 ## Phase 3 — Mod-loader and modpack workflow
 

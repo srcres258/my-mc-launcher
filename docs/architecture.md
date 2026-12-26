@@ -2,8 +2,8 @@
 
 ## 1. Status and design basis
 
-This document describes the implemented Phase 1 boundary and the Phase 2
-instance-management design. It is based on local PortableMC **5.0.3** CLI help and the Nixpkgs 26.11 package expression inspected
+This document describes the implemented Phase 1 boundary and the accepted
+Phase 2 core instance-management design. It is based on local PortableMC **5.0.3** CLI help and the Nixpkgs 26.11 package expression inspected
 on 2026-12-25.  Upstream's latest observed release is v5.0.6.  Consequently,
 the implementation must pin Nixpkgs and treat PortableMC v5 as the supported
 backend contract; it must not infer a contract from legacy Python-era

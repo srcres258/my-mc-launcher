@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import shutil
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -209,6 +210,52 @@ def create_instance(
             except OSError:
                 pass
     return selected_id
+
+
+def delete_instance(paths: RuntimePaths, instance_id: str, *, confirmed: bool) -> None:
+    """Delete one managed instance after an explicit confirmation flag.
+
+    The directory is first renamed to a private tombstone under the same
+    instances root. This makes the user-visible ID disappear atomically and
+    leaves a recoverable diagnostic path if recursive cleanup fails.
+    """
+
+    if not confirmed:
+        raise ConfigurationError(
+            "refusing to delete an instance without explicit --yes confirmation"
+        )
+    selected_id = validate_instance_id(instance_id)
+    if selected_id == DEFAULT_INSTANCE_ID:
+        raise ConfigurationError("the reserved default instance cannot be deleted")
+    selected = instance_paths(paths, selected_id)
+    if not selected.instance_dir.exists():
+        raise ConfigurationError(f"instance does not exist: {selected_id}")
+    if not selected.instance_dir.is_dir():
+        raise LocalEnvironmentError(
+            f"instance path is not a directory: {selected.instance_dir}"
+        )
+    metadata = selected.metadata_file
+    if metadata.is_symlink() or not metadata.is_file():
+        raise ConfigurationError(
+            f"instance is not a managed instance with a regular instance.toml: {selected_id}"
+        )
+
+    tombstone = paths.instances_root / (
+        f".deleting-{selected_id}-{secrets.token_hex(8)}"
+    )
+    try:
+        os.rename(selected.instance_dir, tombstone)
+    except OSError as exc:
+        raise LocalEnvironmentError(
+            f"cannot stage instance for deletion {selected_id}: {exc}"
+        ) from exc
+    try:
+        shutil.rmtree(tombstone)
+    except OSError as exc:
+        raise LocalEnvironmentError(
+            f"instance was staged but could not be fully deleted; "
+            f"remove or recover {tombstone}: {exc}"
+        ) from exc
 
 
 def save_instance_config(paths: RuntimePaths, instance_id: str, config: InstanceConfig) -> None:

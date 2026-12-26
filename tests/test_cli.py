@@ -181,6 +181,21 @@ def test_run_resolves_config_and_cli_overrides(isolated_env, stub_adapter):
     assert "-Xmx2G" not in log_text
 
 
+def test_instance_delete_requires_confirmation_and_removes_instance(
+    isolated_env, stub_adapter, capsys
+):
+    assert cli.main(
+        ["instance", "create", "survival", "--minecraft-version", "1.21.1"]
+    ) == 0
+    assert cli.main(["instance", "delete", "survival"]) == 2
+    assert "--yes" in capsys.readouterr().err
+    assert cli.main(["instance", "delete", "survival", "--yes"]) == 0
+    assert not (
+        isolated_env / "data/my-mc-launcher/instances/survival"
+    ).exists()
+    assert "Deleted instance: survival" in capsys.readouterr().out
+
+
 def test_instance_create_configure_and_launch_use_instance_paths(
     isolated_env, stub_adapter, capsys
 ):
