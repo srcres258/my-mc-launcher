@@ -7,9 +7,11 @@ PortableMC; it is not a Minecraft launcher core.  The Phase 1 walking-skeleton
 MVP and the **Phase 2 core instance manager** are implemented and user-accepted:
 stable instance IDs, schema-versioned metadata, create/configure/list/launch,
 per-instance game directories, shared PortableMC resources, and the legacy
-`run VERSION` compatibility entry point.  Phase 2B guarded instance deletion
-and per-instance concurrency locking are implemented; richer diagnostics and
-Phase 3 loader/modpack work still require reviewed scope before implementation.
+`run VERSION` compatibility entry point.  Phase 2B guarded instance deletion,
+per-instance concurrency locking, and read-only diagnostics are implemented and
+user-accepted. Phase 2 is closed; Phase 3 design is accepted for Fabric-only
+loader support and Modrinth `.mrpack` imports through `modpack install`, with
+implementation still pending.
 
 ## Stack
 
@@ -22,10 +24,11 @@ Phase 3 loader/modpack work still require reviewed scope before implementation.
 
 - Prefer the smallest correct change: KISS, YAGNI, testability, and separation
   of policy (frontend) from mechanism (PortableMC).
-- Keep every PortableMC command and machine-output parser in the backend
-  adapter.  Do not spread PortableMC flags across CLI commands.
+- Keep every PortableMC command, loader selector, and machine-output parser in
+  the backend adapter. Do not spread PortableMC flags across CLI commands.
 - Do not reimplement Microsoft OAuth, Minecraft authentication, installation,
-  loader installation, or JVM launching.
+  loader installation, or JVM launching. Phase 3 must delegate Fabric loader
+  installation to PortableMC.
 - Keep `version list` backed by PortableMC's machine-readable local search and
   keep `instance list` based on launcher-owned instance directories; both must
   show resolved paths so data-root mismatches are diagnosable.
@@ -62,6 +65,7 @@ The reserved `default` instance remains the compatibility path at
 `instances/default/`.  The instance manager must reuse the existing PortableMC
 adapter and resolve each stable instance ID to its own game directory; it must
 not duplicate launch logic or use a Minecraft version as instance identity.
-Keep `LaunchSpec` and path data small and concrete.  Do not add a
-plugin/backend framework, modpack system, or UI before a reviewed requirement
-needs one.
+Phase 3 initially supports only Fabric and Modrinth `.mrpack`; `modpack install`
+must reject existing target instances, use staging plus hash verification, and
+never extract unsafe paths. Keep `LaunchSpec` and path data small and concrete;
+do not add a plugin/backend framework or UI.

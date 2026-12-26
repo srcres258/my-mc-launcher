@@ -15,10 +15,11 @@ for PortableMC.
 
 ## 2. Functional requirements
 
-### 2.1 MVP commands
+### 2.1 User-facing commands
 
-The exact option spelling may change during implementation, but the MVP shall
-provide these user-facing operations:
+The Phase 1/2 command surface is implemented. The Phase 3 command below is
+planned with the exact spelling shown and will be added only after its safety
+requirements are implemented:
 
 | Operation | Minimum behaviour |
 | --- | --- |
@@ -35,6 +36,7 @@ provide these user-facing operations:
 | `my-mc-launcher instance configure ID` | Modify supported instance metadata fields. |
 | `my-mc-launcher instance launch ID` | Install if necessary and launch the selected instance. |
 | `my-mc-launcher instance delete ID --yes` | Delete a managed non-default instance after explicit confirmation. |
+| `my-mc-launcher modpack install PATH --instance ID` | Import a Fabric Modrinth `.mrpack` into a new managed instance without overwriting an existing instance. |
 
 `run` shall additionally support: an optional authenticated account selector,
 a Java executable override, a JVM-selection policy, repeated JVM arguments,
@@ -103,9 +105,54 @@ cleanup.
 Lifecycle operations that mutate or launch an instance use a non-blocking
 per-instance lock under XDG state; different instances may operate in parallel.
 
+### 2.4 Phase 3 loader and modpack requirements
+
+Phase 3 initially supports Fabric only and accepts only regular files whose
+names end in the lowercase `.mrpack` suffix. The command is:
+
+```text
+my-mc-launcher modpack install PATH --instance ID [--include-optional]
+```
+
+`--instance ID` is required, must use the stable instance-ID grammar, and
+must name a target that does not already exist. Existing instances and files
+are never overwritten by the import operation. CurseForge archives, provider
+APIs, updates, rollback, dependency resolution, and loaders other than Fabric
+are outside this MVP.
+
+Imported instances use schema version 2 when loader metadata is present:
+
+```toml
+schema_version = 2
+minecraft_version = "1.21.1"
+
+[loader]
+id = "fabric"
+version = "0.16.9"
+```
+
+Schema version 1 vanilla metadata remains readable. The importer requires a
+root `modrinth.index.json`, exact `dependencies.minecraft` and
+`dependencies.fabric-loader` values, and rejects unsupported or conflicting
+loader declarations. The backend adapter, not the CLI or archive reader,
+constructs PortableMC's selector `fabric:<minecraft-version>:<loader-version>`.
+
+Only client files are selected. `env.client = "unsupported"` is skipped, and
+`env.client = "optional"` is skipped by default; an explicit
+`--include-optional` choice may include it. Every selected file must use a safe
+relative path and have declared SHA-1 or SHA-512 hashes that are verified
+after an HTTPS download. ZIP symlink entries are rejected. The importer applies
+`overrides/` and then `client-overrides/` into
+staging, writes no target instance until all validation and downloads succeed,
+and never extracts an archive entry outside the staged game directory.
+
+Failed staging cleanup must not silently discard recovery evidence: if cleanup
+itself fails, the staging directory remains with a diagnostic name reported by
+`instance doctor`.
+
 No mutable runtime data may be written to `/nix/store`.
 
-### 2.4 Output, logging, and exit status
+### 2.5 Output, logging, and exit status
 
 - The CLI shall return zero on success and non-zero for invalid input,
   configuration errors, missing backend, or backend failure.
@@ -157,14 +204,11 @@ Included in the first implementation phase:
 
 ## 5. Out of scope
 
-Phase 2 does not implement instance deletion. The launcher also does not
-implement modpack import or updates, Modrinth/CurseForge integration, mod dependency resolution,
-content-addressed storage, lockfiles/rollback, a TUI/GUI, custom Microsoft
-OAuth, or custom Minecraft authentication.
-
-Although PortableMC itself supports several mod loaders, the frontend MVP only
-exposes vanilla launch.  Loader syntax is an intentional later extension, not
-an implicit MVP promise.
+Phase 2 is complete, including guarded deletion, per-instance locking, and
+read-only diagnostics. Phase 3 does not implement CurseForge archives,
+provider APIs, updates, rollback, dependency resolution, content-addressed
+storage, a TUI/GUI, custom Microsoft OAuth, or custom Minecraft authentication.
+It also does not expose loaders other than Fabric during the initial MVP.
 
 ## 6. Acceptance criteria
 
@@ -187,6 +231,25 @@ met:
 
 Items 4--6 require user participation and are not considered passed until
 actually observed.  They cannot be satisfied by mocks alone.
+
+### 6.1 Phase 3 acceptance criteria
+
+1. Synthetic `.mrpack` fixtures cover valid Fabric metadata, optional client
+   files, malformed manifests, unsafe paths, unsupported loaders, and hash
+   failures without containing real credentials or authorization URLs.
+2. PortableMC argv tests prove that typed Fabric metadata becomes the expected
+   `fabric:<game-version>:<loader-version>` selector in the adapter only.
+3. Import rejects a pre-existing target instance and leaves it byte-for-byte
+   untouched.
+4. Successful import verifies downloads, applies overrides in documented order,
+   writes schema-versioned loader metadata, and atomically finalizes the new
+   instance.
+5. Failed validation or download does not create a target instance; failed
+   staging cleanup leaves a doctor-visible recovery path.
+6. `nix build`, `nix flake check`, focused tests, and CLI help pass.
+7. A user-assisted Fabric dry-run and graphical launch are observed before
+   claiming real Fabric acceptance; network and authentication failures remain
+   external/unverified otherwise.
 
 ## 7. External dependencies and constraints
 

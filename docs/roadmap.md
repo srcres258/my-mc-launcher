@@ -25,7 +25,7 @@ Delivered and validated:
   package wrapper;
 - automated tests and user-assisted real login/vanilla launch acceptance.
 
-## Phase 2 — Real instance management — basic functionality complete
+## Phase 2 — Real instance management — complete
 
 ### Goal
 
@@ -54,8 +54,9 @@ compatibility entry point.
   list clears the global list.
 - `run VERSION` continues to target `default/game/`, does not require or
   implicitly rewrite `default/instance.toml`, and remains the legacy alias.
-- `instance delete` is not part of the Phase 2 core and is deferred to the
-  Phase 2B follow-up enhancements.
+- `instance delete ID --yes` is a guarded Phase 2B lifecycle operation;
+  deletion is explicit, limited to managed non-default instances, and staged
+  through a same-root tombstone before cleanup.
 
 ### Persistent metadata
 
@@ -114,17 +115,19 @@ instance before finalizing it. Missing or invalid metadata is reported by
 - Metadata corruption is diagnosed safely and does not expose credentials.
 - CLI, instance, global, and built-in precedence is covered by tests.
 - `run VERSION` still launches through the reserved default game directory.
-- No deletion command or destructive cleanup is introduced.
+- Guarded deletion, per-instance locking, and read-only diagnostics do not
+  overwrite unrelated data or perform implicit cleanup.
 
 ### Phase 2 completion status
 
-The Phase 2 core was implemented and user-accepted with automated checks and
-manual multi-instance validation: creation, configuration, listing, dry-run and
-real launch, isolated game directories, shared PortableMC downloads, `default`
-compatibility, and negative input handling passed. The Phase 2 core is marked
-complete; work below this line is follow-up enhancement scope.
+Phase 2 and its accepted Phase 2B enhancements were implemented and
+user-accepted with automated checks and manual multi-instance validation:
+creation, configuration, listing, dry-run and real launch, isolated game
+directories, shared PortableMC downloads, `default` compatibility, guarded
+delete, per-instance locking, diagnostics, and negative input handling passed.
+Phase 2 is closed; future lifecycle operations are optional follow-up work.
 
-### Phase 2B — Follow-up enhancements — in progress
+### Phase 2B — Follow-up enhancements — complete
 
 These enhancements are intentionally outside the accepted Phase 2 core. The
 Phase 2B enhancements implemented so far are:
@@ -146,19 +149,89 @@ Read-only diagnostics are available through `instance show ID` and
 presence, and root-level staging, tombstone, and unexpected entries without
 performing cleanup.
 
-Remaining Phase 2B candidates are:
-- safe lifecycle operations only after their data-movement and recovery
-  semantics are reviewed.
+Deferred Phase 2 lifecycle candidates are intentionally not prerequisites for
+Phase 3:
 
-Instance IDs remain immutable in the accepted design. Loader metadata and
-modpack import remain Phase 3 work, not Phase 2B.
+- rename remains deferred because instance IDs are immutable;
+- clone, backup, export, and automatic orphan cleanup require separate data
+  movement and recovery designs.
 
-## Phase 3 — Mod-loader and modpack workflow
+## Phase 3 — Fabric loader and Modrinth modpack workflow — planned
 
-Only after instance semantics are stable, add typed loader selectors and the
-reviewed `.mrpack` import flow. Modpack installation will use an instance ID,
-not a Minecraft version, and must preserve staging, hash verification, safe
-archive paths, and no-overwrite-by-default behavior.
+### Scope and gate
+
+Phase 3 starts with one verified loader and one archive format only:
+
+- Fabric is the only supported loader;
+- Modrinth `.mrpack` is the only accepted modpack suffix and manifest format;
+- the user-facing command is `modpack install PATH --instance ID`;
+- an existing target instance is rejected by default and is never overwritten;
+- no CurseForge `manifest.json` ZIP support, provider API, update/rollback, or
+  dependency resolver is included in the MVP.
+
+Before implementation, verify the pinned PortableMC v5 loader selector with
+synthetic/dry-run tests and a user-assisted Fabric launch. The frontend owns
+loader and archive policy; PortableMC still owns loader installation, game
+installation, authentication, and JVM launching.
+
+### Loader metadata design
+
+Loader metadata is optional for vanilla instances and represented by a typed
+`[loader]` table when present:
+
+```toml
+schema_version = 2
+minecraft_version = "1.21.1"
+
+[loader]
+id = "fabric"
+version = "0.16.9"
+```
+
+`id` is currently required to be `fabric`; `version` is an exact Fabric Loader
+version selected from the modpack dependency metadata. A schema-version 1
+vanilla instance remains readable and equivalent to no loader. Phase 3 writes
+schema version 2 for imported loader instances; it does not introduce a
+backend/plugin registry. Loader metadata is passed as policy to the adapter,
+which alone constructs PortableMC's backend selector
+`fabric:<minecraft-version>:<loader-version>`.
+
+### Modpack import MVP
+
+`modpack install PATH --instance ID` creates a new managed instance through a
+staging directory under `instances/`. It must:
+
+1. require a regular file whose name ends in `.mrpack`;
+2. inspect the ZIP and require a root `modrinth.index.json` manifest;
+3. require a supported manifest version and exact `dependencies.minecraft` and
+   `dependencies.fabric-loader` values;
+4. reject missing, conflicting, unsupported, or non-exact loader metadata;
+5. select client files only, skip `env.client = "unsupported"`, and skip
+   `env.client = "optional"` unless the explicit `--include-optional` option
+   is supplied;
+6. reject absolute, traversal, symlink, or otherwise unsafe archive paths;
+   require HTTPS downloads and verify every selected file against its declared
+   SHA-1/SHA-512 manifest hashes before installation;
+7. download into staging, apply `overrides/` and then `client-overrides/`, and
+   finalize `instance.toml` plus `game/` atomically;
+8. remove staging after success, while retaining a clearly named failed
+   staging directory if cleanup itself fails.
+
+The importer never overwrites an existing instance, existing target files in a
+staging tree are treated deterministically, and no archive entry can escape the
+staging game directory. The import operation uses the existing per-instance
+lock and leaves all shared PortableMC downloads and credentials in their
+existing locations.
+
+### Phase 3 implementation sequence
+
+```text
+3.1 loader metadata models/parser and schema compatibility
+  -> 3.2 PortableMC Fabric selector and launch argv tests
+  -> 3.3 synthetic .mrpack reader, safe paths, and hash verification
+  -> 3.4 staged modpack installation and CLI
+  -> 3.5 Nix/pytest validation and user-assisted Fabric acceptance
+```
 
 ## Phase 4 — Content management and UX
 

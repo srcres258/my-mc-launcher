@@ -2,8 +2,8 @@
 
 ## 1. Status and design basis
 
-This document describes the implemented Phase 1 boundary and the accepted
-Phase 2 core instance-management design. It is based on local PortableMC **5.0.3** CLI help and the Nixpkgs 26.11 package expression inspected
+This document describes the implemented Phase 1/2 boundary and the accepted
+Phase 3 Fabric/modpack design. It is based on local PortableMC **5.0.3** CLI help and the Nixpkgs 26.11 package expression inspected
 on 2026-12-25.  Upstream's latest observed release is v5.0.6.  Consequently,
 the implementation must pin Nixpkgs and treat PortableMC v5 as the supported
 backend contract; it must not infer a contract from legacy Python-era
@@ -42,8 +42,9 @@ naming conventions, but responsibility boundaries are required.
 | `config` | Load/validate global TOML settings and merge CLI/instance/global/default launch policy. | Run subprocesses or write instance metadata. |
 | `paths` | Resolve XDG paths plus `--main-dir`/`--config` overrides, derive safe instance paths, and create directories. | Make backend decisions from CLI text. |
 | `instances` | Validate IDs, read/write schema-versioned `instance.toml`, atomically create/update instances, and classify listings. | Construct PortableMC commands or own credentials. |
+| `modpacks` | Inspect `.mrpack` manifests, validate safe paths/hashes, and stage selected client files. | Install loaders, launch games, or overwrite instances. |
 | `models` | Small immutable data structures such as `LaunchSpec`, `InstanceConfig`, `InstancePaths`, `Account`, and `RuntimePaths`. | Represent a generic backend plugin system. |
-| `portablemc` | Build argv, invoke PortableMC, stream interactive processes, parse v5 machine records, map known failures. | Decide XDG policy or own tokens. |
+| `portablemc` | Build argv, map typed loader metadata to v5 selectors, invoke PortableMC, stream interactive processes, parse v5 machine records, map known failures. | Decide XDG policy or own tokens. |
 | `logging` | Configure redacting application diagnostics. | Log complete subprocess output or config values indiscriminately. |
 
 `LaunchSpec` contains only current launch policy: a version identifier,
@@ -87,6 +88,9 @@ portablemc --main-dir DATA/portablemc \
   --bin-dir CACHE/natives \
   [--auth --username NAME | --auth --uuid UUID] \
   [--jvm PATH | --jvm-policy POLICY] [--jvm-arg=ARG]... [--dry]
+
+# Fabric selector built by the adapter from typed loader metadata
+portablemc ... start fabric:1.21.1:0.16.9 ...
 ```
 
 The implementation must use one canonical command-building function per
@@ -128,6 +132,7 @@ $XDG_CONFIG_HOME/my-mc-launcher/
 $XDG_DATA_HOME/my-mc-launcher/        # frontend main directory; --main-dir overrides this root
   portablemc/                         # PortableMC --main-dir: versions, assets, libraries, Mojang JVMs
   instances/
+    .<id>.mrpack.tmp-<token>/         # import staging; never a finalized instance
     default/                          # reserved bootstrap/compatibility instance
       instance.toml                   # optional Phase 2 metadata for explicit management
       game/                           # PortableMC --mc-dir: saves, options, screenshots, packs
@@ -194,6 +199,25 @@ ID is the directory name and cannot be changed; instance paths are always
 `instances/<id>/game/` and cannot be configured in metadata. `run VERSION`
 remains a compatibility alias using `default/game/` without implicitly writing
 metadata. Downloads, credentials, and caches are shared as in Phase 1.
+
+### Phase 3 loader and modpack design
+
+Vanilla instances remain valid with schema version 1 metadata. Loader-bearing
+instances use schema version 2 and an optional typed `[loader]` table with
+`id = "fabric"` and an exact loader version. The adapter maps that model to
+PortableMC's documented v5 colon selector `fabric:<game-version>[:<loader-version>]`;
+CLI and modpack code never assemble that backend string directly. Fabric is the
+only loader implemented or accepted in the initial Phase 3 MVP.
+
+The `.mrpack` importer is a separate policy/mechanism boundary. A future
+`modpacks` module will inspect only the Modrinth root manifest, validate
+manifest dependencies and archive paths, download and hash-check selected
+client files into `instances/.<id>.mrpack.tmp-<token>/`, apply `overrides/`
+then `client-overrides/`, and atomically rename the complete instance into
+place. It must acquire the existing per-instance lock, reject an existing
+instance before staging, and retain failed staging evidence if cleanup fails.
+The adapter remains responsible for turning loader metadata into PortableMC
+argv and for actual loader installation during launch.
 
 ## 7. Authentication delegation
 
@@ -266,10 +290,11 @@ future compatibility decision.
 - **Instance manager:** implemented create/list/configure/launch stable IDs;
   resolve an ID to `instances/<id>/`, a dedicated `--mc-dir`, and instance
   metadata while retaining `PortableMCAdapter`.
-- **Loader support:** validate a typed launcher version selector and map it to
-  PortableMC's v5 `fabric:`, `quilt:`, `forge:`, and related syntax.
-- **Mod/modpack management:** operate on a chosen game directory before calling
-  the same launch adapter; do not fold content APIs into the adapter.
+- **Loader support:** Phase 3 first validates typed Fabric metadata and maps
+  it to PortableMC's v5 `fabric:` selector; other loaders remain deferred.
+- **Mod/modpack management:** Phase 3 imports safe Modrinth `.mrpack` archives
+  into staged instance directories before calling the same launch adapter; do
+  not fold archive policy or provider APIs into the adapter.
 - **Additional user output formats:** add a frontend-owned JSON interface only
   after command semantics are stable; do not promise PortableMC human output as
   a stable API.
@@ -288,7 +313,7 @@ backends.
 | NixOS graphics/audio/native library compatibility varies by hardware and driver. | Use the Nixpkgs PortableMC wrapper; manually verify a real graphical launch, audio, and world entry. |
 | JVM selection may conflict with a Minecraft version or a user override. | Expose explicit Java/policy controls; rely on PortableMC checks; document Java version in manual tests. |
 | Credential database is JSON and may contain refresh/session material. | Store only in XDG state, restrict permissions, exclude it from VCS/logs/tests, and never parse it. |
-| Sharing one main directory across future instances may have caching/concurrency implications. | Share only downloads in MVP; add locking and instance policy when implementation evidence requires it. |
+| Sharing one main directory across instances may have caching/concurrency implications. | Share only PortableMC downloads; per-instance lifecycle and import operations use the existing locks, while loader installation remains delegated to PortableMC. |
 | Desired account and game-data sharing policy has not been confirmed. | Proposed default is one launcher-owned account database, shared `portablemc/` downloads, and one game directory per future `instances/<id>/`; obtain product confirmation before implementation. |
 
 ## 12. Evidence references
