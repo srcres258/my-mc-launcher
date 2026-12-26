@@ -53,12 +53,13 @@ non-default instance after explicit confirmation. `run VERSION` remains the
 compatibility entry point for `default` and does not rewrite its metadata. Both listing commands print the resolved data root so a new shell can reveal
 an accidentally changed XDG/configuration context.
 
-Phase 2, Phase 3, and Phase 4A are complete and user-accepted. Phase 4B is in
-progress to enable empty modded-instance creation with `instance create`; the
-command stores loader metadata but does not download files. On first launch or
-`--dry`, PortableMC installs the selected platform. Modpack installation
+Phase 2, Phase 3, Phase 4A, and Phase 4B are complete and user-accepted.
+`instance create` can create empty modded instances while storing loader
+metadata without downloading files. On first launch or `--dry`, PortableMC
+installs the selected Fabric, Forge, or NeoForge platform. Modpack installation
 continues to work as before, and `instance configure` cannot change loader
-choice.
+choice; user-assisted dry-run, graphical launch, and world-entry acceptance for
+manual Fabric/Forge/NeoForge instances is complete.
 
 ## Configuration
 

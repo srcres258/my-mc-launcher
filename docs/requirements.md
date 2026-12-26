@@ -17,8 +17,8 @@ for PortableMC.
 
 ### 2.1 User-facing commands
 
-The Phase 1/2 command surface and the Phase 3/4A `modpack install`
-implementation are complete and user-accepted:
+The Phase 1/2 command surface, Phase 3/4A `modpack install` implementation, and
+Phase 4B manual modded-instance creation are complete and user-accepted:
 
 | Operation | Minimum behaviour |
 | --- | --- |
@@ -89,7 +89,7 @@ has `instances/<id>/instance.toml` and `instances/<id>/game/`, while PortableMC
 downloads and the account database remain shared. Minecraft version identifies
 an artifact to install, not a durable launcher instance.
 
-`instance create` requires `--minecraft-version`. It may also accept
+`instance create` requires `--minecraft-version`. It accepts
 `--loader {fabric,forge,neoforge}` together with `--loader-version VERSION` to
 create an empty modded instance. Fabric loader versions must be exact; Forge
 and NeoForge accept exact versions or `stable`/`unstable`. Creation writes only
@@ -121,11 +121,10 @@ my-mc-launcher modpack install PATH --instance ID [--include-optional]
 
 `--instance ID` is required, must use the stable instance-ID grammar, and
 must name a target that does not already exist. Existing instances and files
-are never overwritten by the import operation. Modpack installation remains
-the only current creation path for modded instances; future manual creation
-must reuse the same loader metadata and adapter path. CurseForge archives,
-provider APIs, updates, rollback, dependency resolution, and loaders other than
-Fabric, Forge, and NeoForge remain out of scope.
+are never overwritten by the import operation. Modpack installation and Phase
+4B manual creation reuse the same loader metadata and adapter path. CurseForge
+archives, provider APIs, updates, rollback, dependency resolution, and loaders
+other than Fabric, Forge, and NeoForge remain out of scope.
 
 Imported instances use schema version 2 when loader metadata is present:
 
@@ -219,13 +218,13 @@ Included in the first implementation phase:
 
 ## 5. Out of scope
 
-Phase 2 and Phase 3 are complete, including guarded deletion, per-instance
-locking, read-only diagnostics, and Fabric `.mrpack` support. Phase 4A adds
-Forge and NeoForge. CurseForge archives, provider APIs, updates, rollback,
-dependency resolution, content-addressed storage, a TUI/GUI, custom Microsoft
-OAuth, custom Minecraft authentication, loaders other than Fabric/Forge/NeoForge,
-and manual loader-instance creation remain out of scope for Phase 4A; manual
-creation is specified separately in the following phase.
+Phase 2, Phase 3, Phase 4A, and Phase 4B are complete, including guarded
+deletion, per-instance locking, read-only diagnostics, Fabric/Forge/NeoForge
+`.mrpack` support, and manual zero-mod Fabric/Forge/NeoForge creation. CurseForge
+archives, provider APIs, updates, rollback, dependency resolution,
+content-addressed storage, a TUI/GUI, custom Microsoft OAuth, custom Minecraft
+authentication, loaders other than Fabric/Forge/NeoForge, and mod-management/UI
+work remain out of scope.
 
 ## 6. Acceptance criteria
 
@@ -268,7 +267,10 @@ actually observed.  They cannot be satisfied by mocks alone.
 7. User-assisted Fabric (Phase 3) and Forge/NeoForge (Phase 4A) dry-run and
    graphical launches, including world entry, were observed.
 
-### 6.2 Phase 4B manual modded-instance acceptance criteria
+### 6.2 Phase 4B manual modded-instance acceptance — complete
+
+Phase 4B acceptance is complete and user-accepted. The following criteria were
+validated:
 
 1. `instance create` accepts `--loader` and `--loader-version` only as a pair;
    vanilla creation remains unchanged.
@@ -281,8 +283,8 @@ actually observed.  They cannot be satisfied by mocks alone.
    mutation option.
 5. First `instance launch ID --dry` uses the same PortableMC adapter selector
    path and installs the requested game/loader without launching a window.
-6. User-assisted dry-run and graphical launch/world-entry checks pass for
-   manually created Fabric, Forge, and NeoForge instances.
+6. User-assisted dry-run and graphical launch/world-entry checks were observed
+   for manually created Fabric, Forge, and NeoForge instances.
 
 ## 7. External dependencies and constraints
 

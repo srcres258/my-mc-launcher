@@ -251,29 +251,30 @@ launch/world entry have been validated.
 Phase 4A is complete and user-accepted. Forge and NeoForge are supported
 through the same Modrinth `.mrpack` import and PortableMC adapter paths as
 Fabric. Automated validation and user-assisted Forge/NeoForge dry-run,
-graphical launch, and world-entry acceptance have been observed. Modpack
-installation remains the only current creation path for modded instances; the
-schema v2 loader metadata and adapter seam remain available for future manual
-instance creation and manual mod addition.
+graphical launch, and world-entry acceptance have been observed. At Phase 4A
+close, modpack installation was the only creation path for modded instances;
+Phase 4B subsequently added the manual creation path using the same schema v2
+loader metadata and adapter seam.
 
 See [loader-expansion.md](loader-expansion.md) for the compact design,
 version/selector policy, safety boundaries, and acceptance sequence.
 
-## Phase 4B — Manual modded instance creation — in progress
+## Phase 4B — Manual modded instance creation — complete
 
-Extend the existing `instance create` command rather than adding a parallel
-subcommand. `--loader` and `--loader-version` are supplied together. The
-existing loader metadata and PortableMC adapter are reused; create writes only
-an empty instance and metadata, while PortableMC installs the game and loader
-on first launch or `--dry`. Fabric requires an exact version; Forge and
-NeoForge also accept `stable`/`unstable`. `instance configure` does not change
-loader metadata. This enables zero-mod instances for users to populate manually
-without adding mod-management behavior.
+Phase 4B is complete and user-accepted. The existing `instance create` command
+accepts paired `--loader`/`--loader-version` arguments for empty Fabric, Forge,
+or NeoForge instances. The existing loader metadata and PortableMC adapter are
+reused; create writes only an empty instance and metadata, while PortableMC
+installs the game and loader on first launch or `--dry`. Fabric requires an
+exact version; Forge and NeoForge also accept `stable`/`unstable`.
+`instance configure` does not change loader metadata. This enables zero-mod
+instances for users to populate manually without adding mod-management
+behavior.
 
-Acceptance covers CLI argument pairing and invalid values, schema v2 metadata,
-vanilla backward compatibility, selector propagation through launch, and
-user-assisted dry-run plus graphical launch/world entry for Fabric, Forge, and
-NeoForge. See the Phase 4B acceptance checklist in `docs/requirements.md`.
+Automated validation and user-assisted dry-run, graphical launch, and
+world-entry acceptance for manually created Fabric, Forge, and NeoForge
+instances have been observed. See the Phase 4B acceptance checklist in
+`docs/requirements.md`.
 
 ## Deferred future work — Content management and UX
 

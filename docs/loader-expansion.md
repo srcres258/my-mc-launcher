@@ -1,6 +1,7 @@
 # Loader Expansion — Forge and NeoForge design
 
-Status: implemented and user-accepted; Phase 4A complete.
+Status: implemented and user-accepted; Phase 4A complete. Manual creation was
+subsequently added in the completed Phase 4B.
 
 ## Goal and scope
 
@@ -27,28 +28,28 @@ Out of scope for this expansion:
 - loaders other than Fabric, Forge, and NeoForge;
 - reimplementing loader installation or JVM launching.
 
-## Current creation path and future manual seam
+## Creation paths and loader seam
 
 During Phase 4A, **modpack installation was the only way to create a modded
 instance**. `modpack install PATH --instance ID` creates Forge/NeoForge
 instances only when that loader is present in the manifest. Phase 4A did not
 add `instance create --loader` or `instance configure --loader`; manual
-creation is handled by the follow-on Phase 4B. `instance configure` continues
-to preserve existing loader metadata and does not change loader choice.
+creation was added by the follow-on Phase 4B (now complete). `instance
+configure` continues to preserve existing loader metadata and does not change
+loader choice.
 
 The design deliberately keeps loader metadata independent of modpack provenance:
 
 - `InstanceConfig` already has an optional typed `[loader]` field;
 - `game/` remains the ordinary per-instance game directory;
-- a future manual-creation path can write the same loader metadata, start with
-  an empty/minimal `game/` (or the base platform layout), and let the user add
+- a manual-creation path can write the same loader metadata, start with an
+  empty/minimal `game/` (or the base platform layout), and let the user add
   mods manually;
-- launch/install behavior will then resolve the same loader metadata through
-  the same PortableMC adapter.
+- launch/install behavior resolves the same loader metadata through the same
+  PortableMC adapter.
 
-This is an interface seam, not a commitment to a specific future CLI spelling.
-The future manual path must not require a second launch implementation or a
-plugin/backend framework.
+This remains a source-agnostic interface seam rather than a plugin/backend
+framework; manual creation does not introduce a second launch implementation.
 
 ## Loader metadata and version policy
 

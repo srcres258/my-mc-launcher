@@ -9,12 +9,14 @@ stable instance IDs, schema-versioned metadata, create/configure/list/launch,
 per-instance game directories, shared PortableMC resources, and the legacy
 `run VERSION` compatibility entry point.  Phase 2B guarded instance deletion,
 per-instance concurrency locking, and read-only diagnostics are implemented and
-user-accepted. Phase 2, Phase 3, and Phase 4A are closed. Phase 3 delivered
+user-accepted. Phase 2, Phase 3, Phase 4A, and Phase 4B are closed. Phase 3
+delivered
 Fabric loader metadata, PortableMC selector support, staged Modrinth `.mrpack`
 imports, progress output, and user-assisted Fabric launch acceptance. Phase 4A
 added Forge and NeoForge through the same Modrinth import and PortableMC adapter
-paths. Phase 4B is in progress to add manual zero-mod Fabric/Forge/NeoForge
-instance creation through the existing `instance create` command. The broad
+paths. Phase 4B added manual zero-mod Fabric/Forge/NeoForge instance creation
+through the existing `instance create` command, with user-assisted dry-run,
+graphical launch, and world-entry acceptance observed. The broad
 content-management/UX items are deferred future work with no approved scope or
 required task for the current phase.
 
@@ -56,7 +58,7 @@ required task for the current phase.
   PortableMC v5 integration, error handling, packaging, and risks.
 - [Roadmap](docs/roadmap.md): phase gates, MVP task order, and validation plan.
 - [Loader Expansion](docs/loader-expansion.md): Forge/NeoForge design,
-  modpack-only creation boundary, and future manual-creation seam.
+  Phase 4A modpack-only boundary, and manual-creation seam.
 
 ## Verification requirements
 

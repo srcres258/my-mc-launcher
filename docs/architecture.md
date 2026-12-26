@@ -2,8 +2,9 @@
 
 ## 1. Status and design basis
 
-This document describes the implemented Phase 1/2/3/4A boundary and accepted
-Phase 3/4A loader/modpack design. It is based on local PortableMC **5.0.3** CLI
+This document describes the implemented Phase 1/2/3/4A/4B boundary, including
+the accepted loader/modpack and manual modded-instance designs. It is based on
+local PortableMC **5.0.3** CLI
 help and the Nixpkgs 26.11 package expression inspected on 2026-12-25.
 Upstream's latest observed release is v5.0.6.  Consequently,
 the implementation must pin Nixpkgs and treat PortableMC v5 as the supported
@@ -218,11 +219,11 @@ that metadata to PortableMC selectors: Fabric uses
 corresponding `<loader>:<game-version>:stable|unstable` selector. Modpack
 imports write exact versions; Forge/NeoForge metadata may also use the
 stable/unstable selectors. CLI and archive reader never assemble backend
-selector strings. Phase 4B extends `instance create` with an optional paired
-`--loader`/`--loader-version` selection, writing only metadata and an empty
-instance game directory; PortableMC installs the selected platform at first
-launch or dry-run. `instance configure` cannot mutate loader choice, avoiding
-implicit file cleanup or cross-loader migration policy.
+selector strings. Phase 4B is complete and extends `instance create` with an
+optional paired `--loader`/`--loader-version` selection, writing only metadata
+and an empty instance game directory; PortableMC installs the selected platform
+at first launch or dry-run. `instance configure` cannot mutate loader choice,
+avoiding implicit file cleanup or cross-loader migration policy.
 
 The `.mrpack` importer is a separate policy/mechanism boundary. The `modpacks`
 module inspects only the Modrinth root manifest, validates manifest
@@ -305,9 +306,10 @@ future compatibility decision.
 - **Instance manager:** implemented create/list/configure/launch stable IDs;
   resolve an ID to `instances/<id>/`, a dedicated `--mc-dir`, and instance
   metadata while retaining `PortableMCAdapter`.
-- **Loader support:** Phase 4A supports typed Fabric, Forge, and NeoForge
-  metadata through the same PortableMC adapter. Future loaders require an
-  explicit design and acceptance rather than a plugin framework.
+- **Loader support:** Phase 4A/4B support typed Fabric, Forge, and NeoForge
+  metadata through the same PortableMC adapter, including manual zero-mod
+  creation. Future loaders require an explicit design and acceptance rather
+  than a plugin framework.
 - **Mod/modpack management:** Phase 3 imports safe Modrinth `.mrpack` archives
   into staged instance directories before calling the same launch adapter; do
   not fold archive policy or provider APIs into the adapter.
