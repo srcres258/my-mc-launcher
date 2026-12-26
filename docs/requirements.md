@@ -29,6 +29,8 @@ provide these user-facing operations:
 | `my-mc-launcher run VERSION` | Install if necessary and launch a vanilla Minecraft version. |
 | `my-mc-launcher version list` | List versions installed in the configured PortableMC main directory. |
 | `my-mc-launcher instance list` | List launcher instances, including the reserved `default`. |
+| `my-mc-launcher instance show ID` | Inspect one instance's metadata, game directory, and lock-file health without mutation. |
+| `my-mc-launcher instance doctor` | Report instance health and root-level staging, tombstone, and orphan entries without cleanup. |
 | `my-mc-launcher instance create [ID] --minecraft-version VERSION` | Create an isolated instance without downloading game files. |
 | `my-mc-launcher instance configure ID` | Modify supported instance metadata fields. |
 | `my-mc-launcher instance launch ID` | Install if necessary and launch the selected instance. |
@@ -94,6 +96,10 @@ mutable. `run VERSION` remains a compatibility alias targeting
 metadata. `instance delete ID --yes` is a Phase 2B enhancement: it requires
 explicit confirmation, rejects `default`, unmanaged directories, and symlink
 paths, and stages the directory under the instances root before cleanup.
+`instance show ID` and `instance doctor` provide read-only diagnostics for
+metadata, game directories, rebuildable lock-file presence, staging directories,
+tombstones, and unexpected root-level entries; diagnostics never perform
+cleanup.
 Lifecycle operations that mutate or launch an instance use a non-blocking
 per-instance lock under XDG state; different instances may operate in parallel.
 

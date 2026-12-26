@@ -181,6 +181,34 @@ def test_run_resolves_config_and_cli_overrides(isolated_env, stub_adapter):
     assert "-Xmx2G" not in log_text
 
 
+def test_instance_show_and_doctor_report_instance_health_and_leftovers(
+    isolated_env, stub_adapter, capsys
+):
+    assert cli.main(
+        ["instance", "create", "survival", "--minecraft-version", "1.21.1"]
+    ) == 0
+    capsys.readouterr()
+    instances_root = isolated_env / "data/my-mc-launcher/instances"
+    (instances_root / ".survival.tmp-test").mkdir()
+    (instances_root / ".deleting-old-test").mkdir()
+    (instances_root / "unexpected-name").mkdir()
+
+    assert cli.main(["instance", "show", "survival"]) == 0
+    show_output = capsys.readouterr().out
+    assert "Instance: survival" in show_output
+    assert "Status: configured" in show_output
+    assert "Metadata: valid" in show_output
+    assert "Game directory: present" in show_output
+
+    assert cli.main(["instance", "doctor"]) == 0
+    doctor_output = capsys.readouterr().out
+    assert "Instances root:" in doctor_output
+    assert "survival\tconfigured\tmetadata=valid\tgame=present" in doctor_output
+    assert "tombstone" in doctor_output
+    assert "staging" in doctor_output
+    assert "orphan" in doctor_output
+
+
 def test_instance_delete_requires_confirmation_and_removes_instance(
     isolated_env, stub_adapter, capsys
 ):

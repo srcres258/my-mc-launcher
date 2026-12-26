@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,8 @@ from my_mc_launcher.instances import (
     configure_instance,
     create_instance,
     delete_instance,
+    diagnose_instances,
+    inspect_instance,
     instance_lock,
     list_instance_infos,
     load_instance_config,
@@ -99,6 +102,54 @@ def test_instance_lock_is_exclusive_per_id_and_allows_other_ids(tmp_path):
                 pass
         with instance_lock(paths, "creative"):
             pass
+
+
+def test_inspect_instance_reports_metadata_game_and_lock_state(tmp_path):
+    paths = runtime_paths(tmp_path)
+    create_instance(paths, "survival", minecraft_version="1.21.1")
+    selected = instance_paths(paths, "survival")
+    selected.game_dir.rmdir()
+
+    diagnostic = inspect_instance(paths, "survival")
+    assert diagnostic.status == "configured"
+    assert diagnostic.metadata_status == "valid"
+    assert diagnostic.game_status == "missing"
+    assert diagnostic.lock_status == "present"
+    assert "game directory is missing" in diagnostic.issues
+
+    (selected.metadata_file).write_text("schema_version = 1\n", encoding="utf-8")
+    diagnostic = inspect_instance(paths, "survival")
+    assert diagnostic.status == "invalid"
+    assert diagnostic.metadata_status == "invalid"
+
+
+def test_diagnose_instances_does_not_follow_instance_symlinks(tmp_path):
+    paths = runtime_paths(tmp_path)
+    paths.instances_root.mkdir(parents=True)
+    os.symlink(tmp_path / "outside", paths.instances_root / "linked")
+
+    report = diagnose_instances(paths)
+    linked = next(item for item in report.instances if item.instance_id == "linked")
+    assert linked.status == "symlink"
+    assert "symbolic link" in linked.issues[0]
+
+
+def test_diagnose_instances_reports_leftovers_without_removing_them(tmp_path):
+    paths = runtime_paths(tmp_path)
+    paths.instances_root.mkdir(parents=True)
+    (paths.instances_root / ".survival.tmp-deadbeef").mkdir()
+    (paths.instances_root / ".deleting-survival-deadbeef").mkdir()
+    (paths.instances_root / "unexpected-name").mkdir()
+
+    report = diagnose_instances(paths)
+    assert [item.instance_id for item in report.instances] == ["default"]
+    assert [(item.kind, item.path.name) for item in report.orphans] == [
+        ("tombstone", ".deleting-survival-deadbeef"),
+        ("staging", ".survival.tmp-deadbeef"),
+        ("orphan", "unexpected-name"),
+    ]
+    assert (paths.instances_root / ".survival.tmp-deadbeef").exists()
+    assert (paths.instances_root / ".deleting-survival-deadbeef").exists()
 
 
 def test_default_cannot_be_created(tmp_path):

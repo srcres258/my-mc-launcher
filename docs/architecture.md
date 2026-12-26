@@ -172,6 +172,12 @@ Mutating or launching operations acquire a non-blocking per-instance
 instance deletion cannot remove the lock while it is held; kernel lock release
 makes process termination safe without stale-lock cleanup.
 
+`instance show ID` performs a read-only inspection of metadata, the game
+directory, and rebuildable lock-file presence. `instance doctor` scans all
+direct children of `instances/`, classifies valid instance IDs, and reports
+root-level staging, deletion tombstones, and unexpected entries. Neither
+command follows instance symlinks or performs cleanup.
+
 The credential parent is created with mode 0700 where supported; the credential
 file is requested/normalized to 0600 where supported.  Permissions are defense
 in depth, not a replacement for account security.

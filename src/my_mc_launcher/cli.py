@@ -20,13 +20,15 @@ from .instances import (
     configure_instance,
     create_instance,
     delete_instance,
-    list_instance_infos,
+    diagnose_instances,
+    inspect_instance,
     instance_lock,
+    list_instance_infos,
     load_instance_config,
     UNSET,
 )
 from .log import configure_logging
-from .models import LauncherConfig, LaunchSpec, RuntimePaths
+from .models import InstanceDiagnostic, LauncherConfig, LaunchSpec, RuntimePaths
 from .paths import (
     instance_paths,
     prepare_runtime_paths,
@@ -110,6 +112,17 @@ def build_parser() -> argparse.ArgumentParser:
         "list", help="list instances under the launcher data root"
     )
     _add_runtime_options(instance_list_parser, suppress_default=True)
+
+    instance_show_parser = instance_sub.add_parser(
+        "show", help="inspect one instance without changing it"
+    )
+    _add_runtime_options(instance_show_parser, suppress_default=True)
+    instance_show_parser.add_argument("instance_id", metavar="ID")
+
+    instance_doctor_parser = instance_sub.add_parser(
+        "doctor", help="diagnose instances and leftover staging entries"
+    )
+    _add_runtime_options(instance_doctor_parser, suppress_default=True)
 
     instance_delete_parser = instance_sub.add_parser(
         "delete", help="delete a managed instance and its game data"
@@ -323,6 +336,38 @@ def _handle_instance(
     adapter: PortableMCAdapter,
     logger: logging.Logger,
 ) -> int:
+    if args.instance_command == "show":
+        diagnostic = inspect_instance(paths, args.instance_id)
+        _print_instance_diagnostic(diagnostic)
+        return 0
+
+    if args.instance_command == "doctor":
+        report = diagnose_instances(paths)
+        print(f"Data root: {paths.data_root}")
+        print(f"Instances root: {paths.instances_root}")
+        print("Instances:")
+        for diagnostic in report.instances:
+            status = (
+                "bootstrap (not initialized)"
+                if diagnostic.status == "bootstrap"
+                else diagnostic.status
+            )
+            print(
+                f"{diagnostic.instance_id}\t{status}\t"
+                f"metadata={diagnostic.metadata_status}\t"
+                f"game={diagnostic.game_status}\t"
+                f"lock={diagnostic.lock_status}\t{diagnostic.path}"
+            )
+            for issue in diagnostic.issues:
+                print(f"  issue: {issue}")
+        if report.orphans:
+            print("Staging/orphan entries:")
+            for orphan in report.orphans:
+                print(f"{orphan.kind}\t{orphan.path}")
+        else:
+            print("No staging/orphan entries.")
+        return 0
+
     if args.instance_command == "list":
         instances = list_instance_infos(paths)
         logger.info("instance list returned=%d", len(instances))
@@ -413,6 +458,26 @@ def _handle_instance(
         return return_code
 
     raise LauncherError(f"unknown instance command: {args.instance_command}")
+
+
+def _print_instance_diagnostic(diagnostic: InstanceDiagnostic) -> None:
+    status = (
+        "bootstrap (not initialized)"
+        if diagnostic.status == "bootstrap"
+        else diagnostic.status
+    )
+    print(f"Instance: {diagnostic.instance_id}")
+    print(f"Status: {status}")
+    print(f"Path: {diagnostic.path}")
+    print(f"Metadata: {diagnostic.metadata_status}")
+    print(f"Game directory: {diagnostic.game_status}")
+    print(f"Lock file: {diagnostic.lock_status}")
+    if diagnostic.name is not None:
+        print(f"Name: {diagnostic.name}")
+    if diagnostic.minecraft_version is not None:
+        print(f"Minecraft version: {diagnostic.minecraft_version}")
+    for issue in diagnostic.issues:
+        print(f"Issue: {issue}")
 
 
 def _handle_run(

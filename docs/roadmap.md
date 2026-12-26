@@ -127,8 +127,7 @@ complete; work below this line is follow-up enhancement scope.
 ### Phase 2B — Follow-up enhancements — in progress
 
 These enhancements are intentionally outside the accepted Phase 2 core. The
-first enhancements, guarded instance removal and per-instance locking, are
-implemented:
+Phase 2B enhancements implemented so far are:
 
 - `instance delete ID --yes` only removes a managed instance with a regular
   `instance.toml`;
@@ -142,9 +141,12 @@ launch, compatibility `run`, configure, delete, and create operations acquire
 the relevant lock. Different instance IDs can still operate concurrently, and
 process exit releases locks automatically.
 
-Remaining Phase 2B candidates are:
+Read-only diagnostics are available through `instance show ID` and
+`instance doctor`. They report metadata/game-directory state, lock-file
+presence, and root-level staging, tombstone, and unexpected entries without
+performing cleanup.
 
-- richer instance inspection and staging/orphan diagnostics;
+Remaining Phase 2B candidates are:
 - safe lifecycle operations only after their data-movement and recovery
   semantics are reviewed.
 

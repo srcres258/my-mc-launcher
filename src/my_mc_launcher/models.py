@@ -46,6 +46,37 @@ class InstanceInfo:
 
 
 @dataclass(frozen=True)
+class InstanceDiagnostic:
+    """Read-only health information for one instance path."""
+
+    instance_id: str
+    path: Path
+    status: str
+    metadata_status: str
+    game_status: str
+    lock_status: str
+    name: str | None = None
+    minecraft_version: str | None = None
+    issues: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class InstanceOrphan:
+    """A non-instance entry found directly under the instances root."""
+
+    path: Path
+    kind: str
+
+
+@dataclass(frozen=True)
+class InstanceDoctorReport:
+    """Read-only diagnostics for instances and root-level leftovers."""
+
+    instances: tuple[InstanceDiagnostic, ...]
+    orphans: tuple[InstanceOrphan, ...]
+
+
+@dataclass(frozen=True)
 class LauncherConfig:
     """Non-secret settings loaded from the global TOML configuration."""
 

@@ -13,7 +13,14 @@ from typing import Any
 
 from .config import JVM_POLICIES
 from .errors import ConfigurationError, LocalEnvironmentError
-from .models import InstanceConfig, InstanceInfo, RuntimePaths
+from .models import (
+    InstanceConfig,
+    InstanceDiagnostic,
+    InstanceDoctorReport,
+    InstanceInfo,
+    InstanceOrphan,
+    RuntimePaths,
+)
 from .paths import DEFAULT_INSTANCE_ID, instance_paths, validate_instance_id
 
 INSTANCE_SCHEMA_VERSION = 1
@@ -463,6 +470,141 @@ def _configure_instance_unlocked(
     selected.game_dir.mkdir(parents=True, exist_ok=True)
     save_instance_config(paths, selected.instance_id, updated)
     return updated
+
+
+def _lock_file_status(paths: RuntimePaths, instance_id: str) -> str:
+    lock_path = paths.lock_dir / f"{instance_id}.lock"
+    if lock_path.is_symlink():
+        return "symlink"
+    return "present" if lock_path.exists() else "absent"
+
+
+def _inspect_instance(paths: RuntimePaths, instance_id: str) -> InstanceDiagnostic:
+    target = paths.instances_root / instance_id
+    issues: list[str] = []
+    lock_status = _lock_file_status(paths, instance_id)
+    if lock_status == "symlink":
+        issues.append("lock file is a symbolic link")
+
+    if target.is_symlink():
+        return InstanceDiagnostic(
+            instance_id=instance_id,
+            path=target,
+            status="symlink",
+            metadata_status="not checked",
+            game_status="not checked",
+            lock_status=lock_status,
+            issues=("instance path is a symbolic link", *issues),
+        )
+    if not target.exists():
+        return InstanceDiagnostic(
+            instance_id=instance_id,
+            path=target,
+            status="bootstrap" if instance_id == DEFAULT_INSTANCE_ID else "missing",
+            metadata_status="missing",
+            game_status="missing",
+            lock_status=lock_status,
+            issues=tuple(issues),
+        )
+    if not target.is_dir():
+        return InstanceDiagnostic(
+            instance_id=instance_id,
+            path=target,
+            status="invalid",
+            metadata_status="not checked",
+            game_status="not checked",
+            lock_status=lock_status,
+            issues=("instance path is not a directory", *issues),
+        )
+
+    metadata = target / "instance.toml"
+    config = None
+    if metadata.is_symlink():
+        metadata_status = "symlink"
+        issues.append("instance.toml is a symbolic link")
+    elif not metadata.is_file():
+        metadata_status = "missing"
+    else:
+        try:
+            config = load_instance_config(metadata)
+        except ConfigurationError as exc:
+            metadata_status = "invalid"
+            issues.append(str(exc))
+        else:
+            metadata_status = "valid"
+
+    game = target / "game"
+    if game.is_symlink():
+        game_status = "symlink"
+        issues.append("game directory is a symbolic link")
+    elif game.is_dir():
+        game_status = "present"
+    elif game.exists():
+        game_status = "invalid"
+        issues.append("game path is not a directory")
+    else:
+        game_status = "missing"
+        issues.append("game directory is missing")
+
+    if metadata_status == "valid":
+        status = "configured"
+    elif metadata_status == "invalid":
+        status = "invalid"
+    elif instance_id == DEFAULT_INSTANCE_ID:
+        status = "bootstrap"
+    else:
+        status = "uninitialized"
+
+    return InstanceDiagnostic(
+        instance_id=instance_id,
+        path=target,
+        status=status,
+        metadata_status=metadata_status,
+        game_status=game_status,
+        lock_status=lock_status,
+        name=config.name if config is not None else None,
+        minecraft_version=(config.minecraft_version if config is not None else None),
+        issues=tuple(issues),
+    )
+
+
+def inspect_instance(paths: RuntimePaths, instance_id: str) -> InstanceDiagnostic:
+    """Inspect one validated instance ID without changing any files."""
+
+    return _inspect_instance(paths, validate_instance_id(instance_id))
+
+
+def diagnose_instances(paths: RuntimePaths) -> InstanceDoctorReport:
+    """Inspect instances and report root-level staging/orphan entries."""
+
+    root = paths.instances_root
+    diagnostics: dict[str, InstanceDiagnostic] = {}
+    orphans: list[InstanceOrphan] = []
+    if root.exists() and not root.is_dir():
+        raise LocalEnvironmentError(f"instances path is not a directory: {root}")
+    if root.is_dir():
+        try:
+            entries = sorted(root.iterdir(), key=lambda item: item.name)
+        except OSError as exc:
+            raise LocalEnvironmentError(f"cannot read instances directory {root}: {exc}") from exc
+        for entry in entries:
+            try:
+                validate_instance_id(entry.name)
+            except ConfigurationError:
+                if entry.name.startswith(".deleting-"):
+                    kind = "tombstone"
+                elif entry.name.startswith(".") and ".tmp-" in entry.name:
+                    kind = "staging"
+                else:
+                    kind = "orphan"
+                orphans.append(InstanceOrphan(entry, kind))
+            else:
+                diagnostics[entry.name] = _inspect_instance(paths, entry.name)
+    diagnostics.setdefault(DEFAULT_INSTANCE_ID, _inspect_instance(paths, DEFAULT_INSTANCE_ID))
+    return InstanceDoctorReport(
+        instances=tuple(diagnostics[key] for key in sorted(diagnostics)),
+        orphans=tuple(sorted(orphans, key=lambda item: item.path.name)),
+    )
 
 
 def list_instance_infos(paths: RuntimePaths) -> list[InstanceInfo]:
